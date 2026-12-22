@@ -23,7 +23,7 @@ Using standard input keeps the project files out of the image.
 docker build -t message-queue-dev - < Dockerfile
 ```
 
-After each edit, run a clean build, the startup test and the executable.
+After each edit, run a clean build, the tests and the executable.
 
 ```sh
 docker run --rm -v "$PWD:/workspace:ro" message-queue-dev sh -c '
@@ -36,7 +36,7 @@ docker run --rm -v "$PWD:/workspace:ro" message-queue-dev sh -c '
 
 Docker mounts the current directory read-only at `/workspace`. CMake generates
 build files in `/tmp/build` inside the container, then invokes Make to compile
-the C++20 executable. CTest checks its output. The final command prints
+the C++20 executable. CTest checks startup output and record values. The final command prints
 `Message broker development build` and exits. No server starts yet.
 Docker removes the container and build files on exit, so each run recompiles.
 

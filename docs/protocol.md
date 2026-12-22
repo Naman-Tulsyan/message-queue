@@ -27,6 +27,15 @@ This is the intended v1 baseline. Finalize exact field encoding when implementin
 
 Use explicit errors for invalid frames, unknown topic/partition, invalid offsets, ownership conflicts, overload, I/O failure and unsupported operation. Document numeric opcode/status mappings in the implementation phase.
 
+## In-memory values (Phase 2.1)
+
+[Message](../include/protocol/Message.hpp) owns its key and payload as byte
+strings. Both can be empty or contain embedded NUL bytes. Use explicit lengths
+when constructing strings from raw buffers. [Record](../include/protocol/Record.hpp)
+owns a message and adds a 64-bit unsigned partition offset and a 64-bit unsigned
+Unix timestamp in milliseconds. The caller supplies both values. A record has
+no pointers into the original input buffer.
+
 ## Persistent record format
 
 Proposed record: u32 body length, u64 logical offset, u64 timestamp (milliseconds since epoch), u32 key length, key bytes, u32 payload length, payload bytes. Use explicit byte order (big-endian is the baseline), validate all nested sizes and maximum record length. No checksum in v1. The record body length excludes the leading length field.
