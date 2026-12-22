@@ -23,3 +23,11 @@ add_executable(record_codec_test tests/record_codec_test.cpp)
 target_link_libraries(record_codec_test PRIVATE record_codec)
 set_target_properties(record_codec record_codec_test PROPERTIES CXX_EXTENSIONS OFF)
 add_test(NAME record_codec COMMAND record_codec_test)
+
+add_library(append_log src/storage/AppendLog.cpp)
+target_link_libraries(append_log PUBLIC record_codec)
+
+add_executable(append_log_test tests/append_log_test.cpp)
+target_link_libraries(append_log_test PRIVATE append_log)
+set_target_properties(append_log append_log_test PROPERTIES CXX_EXTENSIONS OFF)
+add_test(NAME append_log COMMAND append_log_test)

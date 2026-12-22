@@ -56,6 +56,21 @@ Both throw `std::length_error` for inputs over the configured limit. Decoding
 throws `std::invalid_argument` for malformed or incomplete frames. There is
 no checksum, so changes to payload bytes can go undetected.
 
+### Single-file appends (Phase 2.3)
+
+[AppendLog](../include/storage/AppendLog.hpp) creates a new file in an existing
+directory. It refuses existing files until restart recovery is available.
+One writer supplies records starting at offset zero. The log owns its file
+descriptor and closes it on destruction. Creation flushes both the file and
+its parent directory to persist the new directory entry.
+
+`append` checks the offset and encodes the record before writing anything.
+An incorrect offset or oversized record leaves the log usable. The writer
+retries interrupted calls and writes any remaining bytes after short writes.
+Only a successful file `fsync` advances `nextOffset()`. If writing or flushing
+fails, the file may contain part or all of the record. The log rejects further
+appends because the tail needs inspection. Power-loss behavior is untested.
+
 ### Planned log behavior
 
 - One log per partition; segment filename uses its base logical offset, e.g. 00000000000000000000.log.
