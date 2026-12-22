@@ -1,0 +1,78 @@
+# Architecture
+
+## System overview
+
+```mermaid
+flowchart TD
+    P1[Producer A] -->|TCP publish| N[TCP server and Reactor]
+    P2[Producer B] -->|TCP publish| N
+    C1[Consumer A] <-->|Fetch and commit| N
+    C2[Consumer B] <-->|Fetch and commit| N
+    C3[Consumer C] <-->|Fetch and commit| N
+    N --> D[Protocol decoder]
+    D --> Q[Bounded request queue]
+    Q --> W[Worker thread pool]
+    W --> B[Broker core]
+    B --> T[Topics and partitions]
+    B --> G[Consumer assignment and offset store]
+    T --> L[Append-only segmented logs]
+    L <--> F[(Message files)]
+    G <--> M[(Offset and topic metadata files)]
+    W --> R[Bounded response queue]
+    R -->|Wake Reactor| N
+```
+
+The server, Reactor, workers, broker core and storage engine run in one process. All clients communicate only through TCP. There is no separate database or distributed broker cluster.
+
+## Components and responsibilities
+
+| Module | Class / type | Responsibility |
+| --- | --- | --- |
+| Networking | TcpServer | Bind/listen/accept non-blocking connections; own listening socket. |
+| Networking | EventLoop | epoll readiness loop; own socket reads/writes, connection state and response notifications. |
+| Networking | Connection | Stable connection ID, socket and bounded receive/send buffers; preserve incomplete frames. |
+| Protocol | Message, Record | Message is key/payload; Record adds broker-assigned offset and timestamp. |
+| Protocol | Request, Response | Typed operation data and correlation ID; response status. |
+| Protocol | ProtocolCodec | Explicit encode/decode and validation; no business logic. |
+| Concurrency | BlockingQueue<T> | Bounded mutex/condition-variable queue with tryPush, waiting pop, and shutdown. |
+| Concurrency | ThreadPool | Worker lifecycle; take requests, invoke broker, submit responses. |
+| Broker core | Broker | Topic registry, validate operations, route requests, manage startup/shutdown. |
+| Broker core | Topic | Fixed set of partitions, partition lookup and metadata. |
+| Broker core | Partition | Own mutex, next offset, append/fetch operations and AppendLog. |
+| Consumption | ConsumerAssignments | Track connection-scoped ownership of (group, topic, partition); claim, release, validate group operations. |
+| Storage | AppendLog | Manage active/sealed segments, append/read batches, recovery and retention. |
+| Storage | LogSegment | Own one log file; serialize/read records, track size/base offset. |
+| Storage | OffsetIndex | Sparse sorted logical-offset to byte-position entries; find nearest predecessor. |
+| Storage | OffsetStore | Persist and retrieve next offset by (group, topic, partition); atomic or recoverable updates. |
+| Storage | TopicMetadata | Persist/restore topic names, partition counts and settings. Can begin as part of Broker; extract if helpful. |
+| Client library | TcpClient | Connect, send complete frames, receive complete responses. |
+| Client library | Producer | Create publish/batch requests and partition selection. |
+| Client library | Consumer | Claim partitions, fetch records, track local progress, commit and release ownership. |
+
+Class names are proposed interfaces, not an instruction to create empty abstractions before needed. The storage module should be testable without sockets; protocol independent of broker; broker testable without threading/networking.
+
+## Ownership and thread boundaries
+
+- Reactor owns live connection state and all socket I/O. It assembles complete frames and dispatches request envelopes containing an owned Request and stable connection ID. A worker never writes directly to a socket.
+- Workers execute broker operations. Use a synchronized topic registry and per-partition mutexes; do not hold a global registry lock during disk I/O. Keep topic/partition lifetime valid while requests are in flight.
+- For the first version, protect append, fetch and segment state with the partition mutex. Serialize writes, update next offset only after a successful append, and do not expose nondurable records when durable mode is in use.
+- OffsetStore and ConsumerAssignments have their own synchronization. Define lock order and avoid holding assignment locks across unrelated storage operations. Fence ownership changes against in-flight commits so stale owners cannot commit after reassignment.
+- Response envelopes carry connection ID + request ID + response. Notify the Reactor through eventfd or an equivalent Linux wakeup mechanism. The Reactor ignores completions for closed connection IDs and handles partial sends.
+- Bound queues and per-connection buffers, and limit outstanding requests. Initially use one in-flight request per connection; clients use batching for throughput. If request queue is full, respond with a retryable error or pause reads. Workers must not hold partition locks while waiting on response capacity. Shutdown must wake blocked threads.
+- A shared pool does not guarantee arrival-order scheduling across connections. The partition's serialized append assigns authoritative log order.
+
+## Multiple consumers example
+
+```mermaid
+flowchart LR
+    P0[orders P0] --> A[analytics consumer A]
+    P1[orders P1] --> B[analytics consumer B]
+    P2[orders P2] --> C[analytics consumer C]
+    P0 --> E[email consumer D]
+    P1 --> E
+    P2 --> E
+```
+
+Analytics has three parallel consumers, one per partition. Email is a different group and independently reads the same three partitions. Each group has separate offsets. Analytics A and email D may read P0 concurrently; two analytics consumers may not both own P0. The broker serves fetches; actual message processing occurs in client applications.
+
+If analytics B disconnects, its assignment is released; a replacement explicitly claims P1 and resumes from the persisted group offset. There is no automatic rebalance in this version.

@@ -1,0 +1,33 @@
+# Incremental implementation roadmap
+
+Phase 1 setup verified on macOS using Docker Desktop and Debian Linux with GCC 12.2.
+The [README commands](../README.md#build-and-test-on-macos) built the C++20
+executable and passed the startup smoke test (1/1). Phases 2–8 have not started.
+
+Follow the dependencies below. Each phase is split into small, testable increments; do not implement a whole phase in one response unless the owner explicitly requests it. Start with a working storage engine, then broker core, then network. Every increment must compile/test before progressing.
+
+| Phase | Deliverables | Acceptance criteria |
+| --- | --- | --- |
+| 1. Project setup | C++20, CMake, Linux Dockerfile/development workflow, .gitignore, minimal executable and test runner | Build and run tests inside Linux container on macOS; document commands. |
+| 2. Storage prototype | Message/Record; single-file AppendLog, bounded binary records, write/read by offset, restart recovery, index in RAM | Write variable-length records, reopen and read identical payloads, detect/truncate an incomplete tail, reject bad sizes; no network needed. |
+| 3. Broker core | Broker, Topic, Partition, persisted topic metadata and explicit partition selection | Create multiple topics/partitions, publish/fetch independently, restart and restore metadata and records. |
+| 4. Networking and protocol | Blocking TCP server/client baseline, ProtocolCodec, Producer/Consumer classes; metadata and stable key partitioning | CLI/client integration test publishes and fetches through TCP, including partial frame delivery and error cases. |
+| 5. Reactor and concurrency | Bounded BlockingQueue, worker pool, non-blocking epoll EventLoop, stable connection IDs, response queue/wakeup, partition mutexes | Concurrent producers across multiple partitions, unique ordered offsets, no lost successful appends, disconnect/slow-client handling, bounded queues and clean shutdown. |
+| 6. Reliable consumption and groups | Persistent OffsetStore; explicit assignment claim/release; commit-after-processing; reconnect/replay | At least 3 consumers process 3 partitions concurrently in one group; conflicting claim rejected; another group independently reads same records; replacement resumes correctly; uncommitted records replay. |
+| 7. Storage and throughput enhancements | Log segments, sparse indexes, retention, publish/fetch batches, durable group commit, backpressure | Segment roll/restart/retention tests; bounded overload behavior; ACK only when selected durability condition is met; benchmark batch vs individual operations. |
+| 8. Testing and documentation | End-to-end tests, crash tests, benchmarks, README usage, design discussion; optional safe topic deletion | Reproducible benchmark commands, measured results and limitations, tested restart/reconnect/concurrency; no unsupported feature claims. |
+
+## Phase 1 first task
+
+Inspect repository. Set up minimal Docker/Linux toolchain and CMake with a simple executable/test. Explain the commands and how to run them. Do not implement networking, storage and concurrency together. Record the verified result and commit that increment.
+
+## Testing checklist
+
+- Storage: empty log, invalid offset, variable and binary payloads, restart, partial tail, I/O failure, segment rotation and retention.
+- Protocol: partial reads/writes, coalesced frames, malformed and oversized frames, unknown operation.
+- Concurrency: multiple clients and writers, unique offsets, independently progressing partitions, bounded queue behavior, shutdown and disconnected clients.
+- Consumers: three partitions and three consumers in group A; each partition assigned once, combined offsets match published records in a no-failure run; group B receives the same complete stream independently. A fourth same-group consumer cannot claim an already-owned partition; a disconnected member's replacement resumes from the committed offset. Test processing before commit followed by reconnect, and stale owner commit rejection.
+- Durability: kill broker after acknowledged publish and verify recovery; do not claim power-loss tolerance solely from process-kill tests. Test persisted group progress and report exact ACK mode.
+- Benchmarks: producer count, consumer count, partitions, message size, batch size, ACK mode, duration, hardware/container details; report messages/sec, MB/sec and p50/p95/p99 latency under defined load. Compare like with like, include end-to-end consumption and lag where possible.
+
+Use benchmarks to justify optimizations. No arbitrary performance numbers in README or resume until measured.

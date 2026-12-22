@@ -1,0 +1,54 @@
+# High-performance C++ message broker
+
+A learning-oriented, single-node, persistent message broker for Linux. The project explores network programming, concurrent request handling, partitioned append-only storage, reliable consumption and measurable performance.
+
+## Intended capabilities
+
+- Multiple producers publish concurrently over TCP.
+- Multiple consumers process messages concurrently across topic partitions.
+- Consumers in one group share partition-level work; independent groups replay the same stream with independent offsets.
+- Messages persist on disk, can be fetched in batches and replayed within the retention window.
+- A non-blocking Reactor and bounded mutex-based worker queues separate network I/O from broker operations.
+
+This is an original learning project, not a production-ready distributed broker. Replication, automatic broker failover and exactly-once processing are outside the current scope.
+
+
+## Build and test on macOS
+
+Start Docker Desktop and run these commands from the project root.
+Build the Linux toolchain once and repeat this step when the Dockerfile changes.
+Using standard input keeps the project files out of the image.
+
+```sh
+docker build -t message-queue-dev - < Dockerfile
+```
+
+After each edit, run a clean build, the startup test and the executable.
+
+```sh
+docker run --rm -v "$PWD:/workspace:ro" message-queue-dev sh -c '
+  cmake -S . -B /tmp/build &&
+  cmake --build /tmp/build &&
+  ctest --test-dir /tmp/build --output-on-failure &&
+  /tmp/build/broker
+'
+```
+
+Docker mounts the current directory read-only at `/workspace`. CMake generates
+build files in `/tmp/build` inside the container, then invokes Make to compile
+the C++20 executable. CTest checks its output. The final command prints
+`Message broker development build` and exits. No server starts yet.
+Docker removes the container and build files on exit, so each run recompiles.
+
+## Start here
+
+- [Requirements](docs/requirements.md)
+- [Architecture](docs/architecture.md)
+- [Message lifecycle](docs/message_lifecycle.md)
+- [Design decisions](docs/design_decision.md)
+- [Protocol and record contracts](docs/protocol.md)
+- [Implementation roadmap](docs/implementation.md)
+- [Proposed file structure](docs/file_structure.md)
+- [Codex working agreement](docs/codex.md)
+
+Codex should read AGENTS.md before implementing any phase.
