@@ -3,6 +3,7 @@
 
 #include <cerrno>
 #include <fcntl.h>
+#include <limits>
 #include <stdexcept>
 #include <system_error>
 #include <unistd.h>
@@ -44,7 +45,7 @@ namespace mq
         if (directory == -1)
             throw std::system_error(errno, std::generic_category(), "Open log directory");
 
-        fd_ = ::openat(directory, name.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_APPEND | O_CLOEXEC, 0600);
+        fd_ = ::openat(directory, name.c_str(), O_RDWR | O_CREAT | O_EXCL | O_APPEND | O_CLOEXEC, 0600);
         try
         {
             if (fd_ == -1)
@@ -73,10 +74,16 @@ namespace mq
     {
         if (failed_)
             throw std::logic_error("Log requires recovery after an I/O failure");
-        if (record.offset != next_offset_)
+        if (record.offset != nextOffset())
             throw std::invalid_argument("Unexpected record offset");
 
         const auto bytes = encodeRecord(record, max_record_bytes_);
+        const auto start = boundaries_.back();
+        if (bytes.size() > static_cast<std::uint64_t>(std::numeric_limits<off_t>::max() - start))
+            throw std::length_error("Log exceeds file offset range");
+
+        // Allocate before writing so allocation failure cannot leave an unindexed record.
+        boundaries_.push_back(start + static_cast<off_t>(bytes.size()));
         try
         {
             writeAll(fd_, bytes);
@@ -85,9 +92,37 @@ namespace mq
         catch (...)
         {
             // Some bytes may already be on disk. Never append behind an uncertain tail.
+            boundaries_.pop_back();
             failed_ = true;
             throw;
         }
-        ++next_offset_;
+    }
+
+    Record AppendLog::read(std::uint64_t offset) const
+    {
+        if (offset >= nextOffset())
+            throw std::out_of_range("Record offset outside log");
+
+        const auto start = boundaries_[offset];
+        const auto length = boundaries_[offset + 1] - start;
+        std::string bytes(static_cast<std::size_t>(length), '\0');
+        std::size_t done = 0;
+        while (done < bytes.size())
+        {
+            const auto count = ::pread(fd_, bytes.data() + done, bytes.size() - done,
+                                       start + static_cast<off_t>(done));
+            if (count == -1 && errno == EINTR)
+                continue;
+            if (count == -1)
+                throw std::system_error(errno, std::generic_category(), "pread");
+            if (count == 0)
+                throw std::runtime_error("Unexpected end of indexed record");
+            done += count;
+        }
+
+        auto record = decodeRecord(bytes, max_record_bytes_);
+        if (record.offset != offset)
+            throw std::runtime_error("Stored offset does not match index");
+        return record;
     }
 }

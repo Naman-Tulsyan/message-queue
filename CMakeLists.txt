@@ -31,3 +31,8 @@ add_executable(append_log_test tests/append_log_test.cpp)
 target_link_libraries(append_log_test PRIVATE append_log)
 set_target_properties(append_log append_log_test PROPERTIES CXX_EXTENSIONS OFF)
 add_test(NAME append_log COMMAND append_log_test)
+
+# Keep assert checks active even when Release builds define NDEBUG.
+foreach(test_target IN ITEMS record_test record_codec_test append_log_test)
+    target_compile_options(${test_target} PRIVATE -UNDEBUG)
+endforeach()

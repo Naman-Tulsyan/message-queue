@@ -3,6 +3,8 @@
 #include "protocol/Record.hpp"
 
 #include <filesystem>
+#include <sys/types.h>
+#include <vector>
 
 namespace mq
 {
@@ -17,12 +19,14 @@ namespace mq
         AppendLog &operator=(const AppendLog &) = delete;
 
         void append(const Record &record);
-        std::uint64_t nextOffset() const noexcept { return next_offset_; }
+        Record read(std::uint64_t offset) const;
+        std::uint64_t nextOffset() const noexcept { return boundaries_.size() - 1; }
 
     private:
         int fd_;
         std::uint32_t max_record_bytes_;
-        std::uint64_t next_offset_{};
+        // Record i spans [boundaries_[i], boundaries_[i + 1]).
+        std::vector<off_t> boundaries_{0};
         bool failed_{};
     };
 }

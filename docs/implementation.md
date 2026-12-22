@@ -6,10 +6,11 @@ executable and passed the startup smoke test (1/1).
 
 Phase 2 is in progress. Increment 2.1 added in-memory Message and Record types.
 Increment 2.2 added bounded binary record encoding and decoding. Increment 2.3
-added single-writer appends to a new file. All four CTest tests passed in
-Linux Docker with GCC 12.2 and on macOS. The Linux test also forced a partial
-write followed by an I/O error. Reads by offset, indexing and restart recovery
-remain pending. Phases 3–8 have not started.
+added single-writer appends to a new file. Increment 2.4 added an in-memory
+index and reads by logical offset. All four CTest tests passed on macOS and
+in Linux Docker with GCC 12.2 (Debug and Release). The Linux test also verified
+that a partial write followed by an I/O error leaves the record unreadable.
+Restart recovery remains pending. Phases 3–8 have not started.
 
 Follow the dependencies below. Each phase is split into small, testable increments; do not implement a whole phase in one response unless the owner explicitly requests it. Start with a working storage engine, then broker core, then network. Every increment must compile/test before progressing.
 

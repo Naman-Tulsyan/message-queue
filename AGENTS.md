@@ -23,7 +23,7 @@ The requirements are the scope contract; the roadmap is an intended sequence, no
 - Keep implementation readable and modular. Prefer simple, correct C++20, RAII, standard containers, mutexes and condition variables over premature optimizations.
 - Target Linux; use a Docker-based development environment on macOS. Use Linux epoll when implementing the Reactor.
 - Preserve the explicitly agreed multiple-producer and multiple-consumer model, including separate consumer group offsets and partition-level parallelism.
-- Add or update tests for every increment; run relevant tests and report actual results. Never claim performance or durability that has not been measured or tested.
+- Add or update tests for every increment. Use `assert` for test checks and keep side effects outside assertions. Run relevant tests and report actual results. Never claim performance or durability that has not been measured or tested.
 - Keep documentation current. Mark only verified milestones complete.
 - After each verified increment, inspect the diff and suggest a focused commit message using the format `type : description`. Leave staging and commits to the owner. Do not push without permission.
 - Do not add replication, consensus, checksums, dead-letter queues, custom lock-free queues or exactly-once transactions unless the owner explicitly changes the scope.

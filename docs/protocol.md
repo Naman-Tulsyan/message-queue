@@ -71,6 +71,20 @@ Only a successful file `fsync` advances `nextOffset()`. If writing or flushing
 fails, the file may contain part or all of the record. The log rejects further
 appends because the tail needs inspection. Power-loss behavior is untested.
 
+### Indexed reads (Phase 2.4)
+
+While the file is open, the log keeps a vector of byte boundaries starting
+at zero. For records of 32, 28 and 31 bytes the vector is `[0, 32, 60, 91]`.
+`read(1)` uses `pread` to read 28 bytes starting at byte 32, decodes them
+and verifies that the stored offset is 1. Lookup takes constant time and
+the index uses one file position per record plus one end position.
+
+The caller must serialize operations. An append reserves its index entry
+before writing and removes it on write or flush failure. Only successful
+records are available to subsequent reads. An offset at or beyond
+`nextOffset()` throws `std::out_of_range`. Unexpected EOF or a mismatched
+offset signals a damaged record. Reads never repair the file.
+
 ### Planned log behavior
 
 - One log per partition; segment filename uses its base logical offset, e.g. 00000000000000000000.log.
