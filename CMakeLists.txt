@@ -9,3 +9,9 @@ enable_testing()
 add_test(NAME broker_startup COMMAND broker)
 set_tests_properties(broker_startup PROPERTIES
     PASS_REGULAR_EXPRESSION "Message broker development build")
+
+add_executable(record_test tests/record_test.cpp)
+target_include_directories(record_test PRIVATE include)
+target_compile_features(record_test PRIVATE cxx_std_20)
+set_target_properties(record_test PROPERTIES CXX_EXTENSIONS OFF)
+add_test(NAME record_values COMMAND record_test)
