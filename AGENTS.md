@@ -25,6 +25,6 @@ The requirements are the scope contract; the roadmap is an intended sequence, no
 - Preserve the explicitly agreed multiple-producer and multiple-consumer model, including separate consumer group offsets and partition-level parallelism.
 - Add or update tests for every increment; run relevant tests and report actual results. Never claim performance or durability that has not been measured or tested.
 - Keep documentation current. Mark only verified milestones complete.
-- After each small verified implementation, prepare a focused local Git commit. Inspect the diff and do not commit unrelated changes or generated runtime data. Do not push to a remote without permission.
+- After each verified increment, inspect the diff and suggest a focused commit message using the format `type : description`. Leave staging and commits to the owner. Do not push without permission.
 - Do not add replication, consensus, checksums, dead-letter queues, custom lock-free queues or exactly-once transactions unless the owner explicitly changes the scope.
 - Do not manufacture implementation progress. If the repository contains only documentation, begin with roadmap Phase 1 when asked.

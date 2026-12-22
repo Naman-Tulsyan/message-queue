@@ -2,11 +2,13 @@
 
 #include <string>
 
-namespace mq {
+namespace mq
+{
 
-struct Message {
-    std::string key;
-    std::string payload;
-};
+    struct Message
+    {
+        std::string key;
+        std::string payload;
+    };
 
-}  // namespace mq
+} // namespace mq

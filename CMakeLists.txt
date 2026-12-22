@@ -7,11 +7,19 @@ set_target_properties(broker PROPERTIES CXX_EXTENSIONS OFF)
 
 enable_testing()
 add_test(NAME broker_startup COMMAND broker)
-set_tests_properties(broker_startup PROPERTIES
-    PASS_REGULAR_EXPRESSION "Message broker development build")
+set_tests_properties(broker_startup PROPERTIES PASS_REGULAR_EXPRESSION "Message broker development build")
 
 add_executable(record_test tests/record_test.cpp)
 target_include_directories(record_test PRIVATE include)
 target_compile_features(record_test PRIVATE cxx_std_20)
 set_target_properties(record_test PROPERTIES CXX_EXTENSIONS OFF)
 add_test(NAME record_values COMMAND record_test)
+
+add_library(record_codec src/storage/RecordCodec.cpp)
+target_include_directories(record_codec PUBLIC include)
+target_compile_features(record_codec PUBLIC cxx_std_20)
+
+add_executable(record_codec_test tests/record_codec_test.cpp)
+target_link_libraries(record_codec_test PRIVATE record_codec)
+set_target_properties(record_codec record_codec_test PROPERTIES CXX_EXTENSIONS OFF)
+add_test(NAME record_codec COMMAND record_codec_test)
