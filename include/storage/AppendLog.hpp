@@ -8,7 +8,7 @@
 
 namespace mq
 {
-    // Single writer. Only new files are supported until recovery is implemented.
+    // Single writer. Opening an existing file rebuilds its index and repairs incomplete tails.
     class AppendLog
     {
     public:
@@ -23,6 +23,8 @@ namespace mq
         std::uint64_t nextOffset() const noexcept { return boundaries_.size() - 1; }
 
     private:
+        void recover();
+
         int fd_;
         std::uint32_t max_record_bytes_;
         // Record i spans [boundaries_[i], boundaries_[i + 1]).

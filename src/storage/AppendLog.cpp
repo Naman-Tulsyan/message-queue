@@ -1,11 +1,14 @@
 #include "storage/AppendLog.hpp"
 #include "storage/RecordCodec.hpp"
 
+#include <algorithm>
 #include <cerrno>
 #include <fcntl.h>
 #include <limits>
 #include <stdexcept>
 #include <system_error>
+#include <sys/file.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 namespace mq
@@ -34,6 +37,25 @@ namespace mq
                 bytes.remove_prefix(written);
             }
         }
+
+        std::string readAt(int fd, off_t start, off_t length)
+        {
+            std::string bytes(static_cast<std::size_t>(length), '\0');
+            std::size_t done = 0;
+            while (done < bytes.size())
+            {
+                const auto count = ::pread(fd, bytes.data() + done, bytes.size() - done,
+                                           start + static_cast<off_t>(done));
+                if (count == -1 && errno == EINTR)
+                    continue;
+                if (count == -1)
+                    throw std::system_error(errno, std::generic_category(), "pread");
+                if (count == 0)
+                    throw std::runtime_error("Unexpected end of indexed record");
+                done += count;
+            }
+            return bytes;
+        }
     }
 
     AppendLog::AppendLog(const std::filesystem::path &path, std::uint32_t max_record_bytes)
@@ -45,11 +67,15 @@ namespace mq
         if (directory == -1)
             throw std::system_error(errno, std::generic_category(), "Open log directory");
 
-        fd_ = ::openat(directory, name.c_str(), O_RDWR | O_CREAT | O_EXCL | O_APPEND | O_CLOEXEC, 0600);
+        fd_ = ::openat(directory, name.c_str(), O_RDWR | O_CREAT | O_NOFOLLOW | O_APPEND | O_CLOEXEC, 0600);
         try
         {
             if (fd_ == -1)
-                throw std::system_error(errno, std::generic_category(), "Create log");
+                throw std::system_error(errno, std::generic_category(), "Open log");
+            if (::flock(fd_, LOCK_EX | LOCK_NB) == -1)
+                throw std::system_error(errno, std::generic_category(), "Lock log");
+
+            recover();
 
             // The file and its directory entry need separate flushes.
             syncFile(fd_);
@@ -68,6 +94,37 @@ namespace mq
     AppendLog::~AppendLog()
     {
         ::close(fd_);
+    }
+
+    void AppendLog::recover()
+    {
+        struct stat info{};
+        if (::fstat(fd_, &info) == -1)
+            throw std::system_error(errno, std::generic_category(), "Inspect log");
+        if (!S_ISREG(info.st_mode))
+            throw std::invalid_argument("Expected a regular log file");
+
+        while (boundaries_.back() < info.st_size)
+        {
+            const auto start = boundaries_.back();
+            const auto remaining = info.st_size - start;
+            auto bytes = readAt(fd_, start, std::min<off_t>(4, remaining));
+            const auto size = recordSize(bytes, max_record_bytes_);
+            if (size == 0 || size > remaining)
+            {
+                const auto tail = readAt(fd_, start, remaining);
+                validateIncompleteRecord(tail, nextOffset(), max_record_bytes_);
+                if (::ftruncate(fd_, start) == -1)
+                    throw std::system_error(errno, std::generic_category(), "Truncate incomplete record");
+                break;
+            }
+
+            bytes += readAt(fd_, start + 4, size - 4);
+            const auto record = decodeRecord(bytes, max_record_bytes_);
+            if (record.offset != nextOffset())
+                throw std::runtime_error("Noncontiguous record offset during recovery");
+            boundaries_.push_back(start + size);
+        }
     }
 
     void AppendLog::append(const Record &record)
@@ -105,21 +162,7 @@ namespace mq
 
         const auto start = boundaries_[offset];
         const auto length = boundaries_[offset + 1] - start;
-        std::string bytes(static_cast<std::size_t>(length), '\0');
-        std::size_t done = 0;
-        while (done < bytes.size())
-        {
-            const auto count = ::pread(fd_, bytes.data() + done, bytes.size() - done,
-                                       start + static_cast<off_t>(done));
-            if (count == -1 && errno == EINTR)
-                continue;
-            if (count == -1)
-                throw std::system_error(errno, std::generic_category(), "pread");
-            if (count == 0)
-                throw std::runtime_error("Unexpected end of indexed record");
-            done += count;
-        }
-
+        const auto bytes = readAt(fd_, start, length);
         auto record = decodeRecord(bytes, max_record_bytes_);
         if (record.offset != offset)
             throw std::runtime_error("Stored offset does not match index");

@@ -58,8 +58,8 @@ no checksum, so changes to payload bytes can go undetected.
 
 ### Single-file appends (Phase 2.3)
 
-[AppendLog](../include/storage/AppendLog.hpp) creates a new file in an existing
-directory. It refuses existing files until restart recovery is available.
+[AppendLog](../include/storage/AppendLog.hpp) creates or reopens a regular file
+in an existing directory. Use a dedicated log path because recovery can shorten the file.
 One writer supplies records starting at offset zero. The log owns its file
 descriptor and closes it on destruction. Creation flushes both the file and
 its parent directory to persist the new directory entry.
@@ -85,12 +85,32 @@ records are available to subsequent reads. An offset at or beyond
 `nextOffset()` throws `std::out_of_range`. Unexpected EOF or a mismatched
 offset signals a damaged record. Reads never repair the file.
 
+### Restart recovery (Phase 2.5)
+
+Opening the file takes a nonblocking, exclusive advisory lock for the object's
+lifetime. Other AppendLog instances fail to open the same file while it is in
+use. External writers must also honor the lock.
+
+Recovery scans from byte zero, bounding each length before reading the body.
+Complete records must decode and have consecutive offsets beginning at zero.
+Each valid record adds one boundary to the index. Startup time scales with
+file size and index memory scales with record count.
+
+If the last prefix or body is short, recovery checks the available length
+and offset bytes for consistency with a possible next record. Only then does
+it truncate to the last valid boundary and flush the file. Impossible lengths,
+malformed complete records and unexpected offsets abort opening without
+truncation. Reopen with a limit large enough for all existing records.
+
+A complete record may survive even if the writer never reported success.
+Without checksums, some damage can look like valid data or an incomplete tail.
+The tests cover process exit and simulated torn writes. Power loss is untested.
+
 ### Planned log behavior
 
 - One log per partition; segment filename uses its base logical offset, e.g. 00000000000000000000.log.
 - Logical offsets are not byte positions. Sparse index entries map selected logical offsets to file byte positions. Rebuild indexes from the log at startup initially.
 - Retry partial file writes correctly and surface failures. Do not advance the visible offset on failed append. A partially failed write or flush can leave ambiguity; fail the partition or recover its tail before accepting further appends.
-- On recovery, scan with bounded record lengths and monotonic offset validation, truncate an incomplete active tail only. Unexpected interior corruption is an error. Without checksums, silent corruption may go undetected.
 - Durable ACK requires successful data flush, including necessary filesystem metadata persistence for new segments. Offset metadata must also be persisted before durable commit ACK.
 - Retention removes sealed segments, not individual acknowledged records. Restore the retained starting offset on restart.
 

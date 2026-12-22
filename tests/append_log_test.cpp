@@ -11,6 +11,7 @@
 #ifdef __linux__
 #include <csignal>
 #include <sys/resource.h>
+#include <sys/wait.h>
 #endif
 
 namespace fs = std::filesystem;
@@ -57,6 +58,70 @@ void assertRecord(const mq::AppendLog &log, const mq::Record &expected)
     assert(actual.message.payload == expected.message.payload);
 }
 
+void writeFixture(const fs::path &path, const std::string &bytes)
+{
+    std::ofstream output(path, std::ios::binary | std::ios::trunc);
+    output << bytes;
+    output.close();
+    assert(output.good());
+}
+
+template <typename Error>
+void assertRejected(const fs::path &path, const std::string &bytes)
+{
+    writeFixture(path, bytes);
+    expectError<Error>([&] { mq::AppendLog log(path, 32); });
+    std::ifstream file(path, std::ios::binary);
+    const std::string after{std::istreambuf_iterator<char>(file), {}};
+    assert(after == bytes);
+}
+
+void testRecovery(const fs::path &path)
+{
+    using namespace std::string_literals;
+    const mq::Record first{0, 1, {}};
+    const mq::Record second{1, 2, {"a", "b\0c"s}};
+    const auto prefix = mq::encodeRecord(first, 32);
+    const auto last = mq::encodeRecord(second, 32);
+
+    writeFixture(path, "");
+    {
+        mq::AppendLog log(path, 32);
+        assert(log.nextOffset() == 0);
+        expectError<std::system_error>([&] { mq::AppendLog busy(path, 32); });
+    }
+
+    for (std::size_t cut = 1; cut < last.size(); ++cut)
+    {
+        writeFixture(path, prefix + last.substr(0, cut));
+        {
+            mq::AppendLog log(path, 32);
+            assert(log.nextOffset() == 1);
+            assert(fs::file_size(path) == prefix.size());
+            assertRecord(log, first);
+            log.append(second);
+        }
+        mq::AppendLog reopened(path, 32);
+        assert(reopened.nextOffset() == 2);
+        assertRecord(reopened, first);
+        assertRecord(reopened, second);
+    }
+
+    assertRejected<std::length_error>(path, prefix + "\xff"s);
+    assertRejected<std::length_error>(path, prefix + "\xff\xff\xff\xff"s);
+    assertRejected<std::invalid_argument>(path, prefix + "\0\0\0\x17"s);
+    assertRejected<std::runtime_error>(path, prefix + prefix + last);
+    assertRejected<std::invalid_argument>(path, prefix + prefix.substr(0, 12));
+
+    auto bad = prefix;
+    bad[23] = 1; // No space for a key in this empty record.
+    assertRejected<std::invalid_argument>(path, bad + last);
+    auto bad_tail = last;
+    bad_tail[28] = 4; // Payload length contradicts the outer length.
+    assertRejected<std::invalid_argument>(path, prefix + bad_tail.substr(0, 29));
+    assertRejected<std::invalid_argument>(path, prefix + bad_tail);
+}
+
 int main()
 {
     using namespace std::string_literals;
@@ -87,7 +152,14 @@ int main()
         assert(log.nextOffset() == 3);
     }
 
-    expectError<std::system_error>([&] { mq::AppendLog existing(path, 32); });
+    {
+        mq::AppendLog existing(path, 32);
+        assert(existing.nextOffset() == 3);
+        assertRecord(existing, third);
+        assertRecord(existing, first);
+        assertRecord(existing, second);
+    }
+    testRecovery(temp.path / "recovery.log");
     std::ifstream file(path, std::ios::binary);
     const std::string bytes{std::istreambuf_iterator<char>(file), {}};
     assert(bytes == mq::encodeRecord(first, 32) + mq::encodeRecord(second, 32) + mq::encodeRecord(third, 32));
@@ -108,6 +180,25 @@ int main()
     }
 
 #ifdef __linux__
+    const auto restart = temp.path / "restart.log";
+    const auto child = ::fork();
+    assert(child >= 0);
+    if (child == 0)
+    {
+        mq::AppendLog writer(restart, 32);
+        writer.append(first);
+        ::_exit(0); // Skip destructors to exercise process-exit recovery.
+    }
+    int status = 0;
+    const auto waited = ::waitpid(child, &status, 0);
+    assert(waited == child && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    {
+        mq::AppendLog recovered(restart, 32);
+        assertRecord(recovered, first);
+        recovered.append(second);
+        assertRecord(recovered, second);
+    }
+
     // Limit this test process to a partial first write. The retry fails with EFBIG.
     const auto partial = temp.path / "partial.log";
     mq::AppendLog log(partial, 32);

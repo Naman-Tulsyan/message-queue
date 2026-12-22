@@ -4,13 +4,13 @@ Phase 1 setup verified on macOS using Docker Desktop and Debian Linux with GCC 1
 The [README commands](../README.md#build-and-test-on-macos) built the C++20
 executable and passed the startup smoke test (1/1).
 
-Phase 2 is in progress. Increment 2.1 added in-memory Message and Record types.
+Phase 2 storage prototype verified. Increment 2.1 added in-memory Message and Record types.
 Increment 2.2 added bounded binary record encoding and decoding. Increment 2.3
 added single-writer appends to a new file. Increment 2.4 added an in-memory
-index and reads by logical offset. All four CTest tests passed on macOS and
-in Linux Docker with GCC 12.2 (Debug and Release). The Linux test also verified
-that a partial write followed by an I/O error leaves the record unreadable.
-Restart recovery remains pending. Phases 3–8 have not started.
+index and reads by logical offset. Increment 2.5 added index reconstruction,
+incomplete-tail repair and append after reopen. All four CTest tests passed on
+macOS and in Linux Docker with GCC 12.2 (Debug and Release). Linux also tested
+reopening after writer process exit without destructors. Phases 3–8 have not started.
 
 Follow the dependencies below. Each phase is split into small, testable increments; do not implement a whole phase in one response unless the owner explicitly requests it. Start with a working storage engine, then broker core, then network. Every increment must compile/test before progressing.
 

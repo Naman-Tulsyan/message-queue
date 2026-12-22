@@ -37,7 +37,8 @@ docker run --rm -v "$PWD:/workspace:ro" message-queue-dev sh -c '
 Docker mounts the current directory read-only at `/workspace`. CMake generates
 build files in `/tmp/build` inside the container, then invokes Make to compile
 the C++20 targets. CTest checks startup output, record values, binary
-encoding and decoding, and single-file appends and indexed reads in a temporary directory.
+encoding and decoding, and single-file appends, indexed reads and restart
+recovery in a temporary directory.
 The final command prints
 `Message broker development build` and exits. No server starts yet.
 Docker removes the container and build files on exit, so each run recompiles.
