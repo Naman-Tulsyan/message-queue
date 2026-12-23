@@ -41,7 +41,8 @@ encoding and decoding, single-file storage and restart recovery. The
 [partition test](tests/partition_test.cpp) exercises publishing and fetching
 messages directly through the C++ API using temporary log files. The
 [topic test](tests/topic_test.cpp) shows how to select a partition explicitly
-and reopen a topic.
+and reopen a topic. The [broker test](tests/broker_test.cpp) shows how to
+register multiple topics and route messages by name and partition ID.
 The final command prints
 `Message broker development build` and exits. No server starts yet.
 Docker removes the container and build files on exit, so each run recompiles.

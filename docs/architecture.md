@@ -33,6 +33,23 @@ Reopen with the same name, count and settings. The caller supplies these
 values until topic metadata is persisted. A different count can omit existing
 partitions or create new directories.
 
+## Broker registry (Phase 3.3)
+
+[Broker](../include/broker/Broker.hpp) starts with an empty in-memory registry.
+`createTopic(name, count)` reserves the name under a mutex, then opens the
+topic's logs outside the lock. A duplicate creation throws `std::invalid_argument`.
+Only a fully initialized topic becomes available. Failed initialization
+releases the reservation for retry and may leave files on disk.
+
+`partitionCount(name)`, `publish(name, id, message)` and `fetch(name, id, offset)`
+look up the topic by name. Missing topics and topics still opening throw
+`std::out_of_range`. Lookup copies a shared pointer under the registry lock
+so the topic stays alive while the operation runs with the lock released.
+The partition mutex still protects offset assignment, append and fetch.
+
+After restart, call `createTopic` again with the original name and count to
+open existing logs. Automatic metadata restoration is pending.
+
 ## Intended system overview
 
 ```mermaid

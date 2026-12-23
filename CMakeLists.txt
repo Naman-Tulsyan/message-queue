@@ -49,7 +49,15 @@ target_link_libraries(topic_test PRIVATE topic)
 set_target_properties(topic topic_test PROPERTIES CXX_EXTENSIONS OFF)
 add_test(NAME topic COMMAND topic_test)
 
+add_library(broker_core src/broker/Broker.cpp)
+target_link_libraries(broker_core PUBLIC topic)
+
+add_executable(broker_test tests/broker_test.cpp)
+target_link_libraries(broker_test PRIVATE broker_core)
+set_target_properties(broker_core broker_test PROPERTIES CXX_EXTENSIONS OFF)
+add_test(NAME broker_registry COMMAND broker_test)
+
 # Keep assert checks active even when Release builds define NDEBUG.
-foreach(test_target IN ITEMS record_test record_codec_test append_log_test partition_test topic_test)
+foreach(test_target IN ITEMS record_test record_codec_test append_log_test partition_test topic_test broker_test)
     target_compile_options(${test_target} PRIVATE -UNDEBUG)
 endforeach()

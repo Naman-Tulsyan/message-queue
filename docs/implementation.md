@@ -14,9 +14,10 @@ reopening after writer process exit without destructors.
 
 Phase 3 is in progress. Increment 3.1 added single-message publish and fetch
 through Partition. Increment 3.2 added named topics with fixed partitions and
-explicit routing. All six CTest tests passed on macOS and in Linux Docker
-with GCC 12.2 (Debug and Release). The broker registry and topic metadata
-persistence remain pending. Phases 4–8 have not started.
+explicit routing. Increment 3.3 added the in-memory broker registry and routing
+by topic name and partition ID. All seven CTest tests passed on macOS and in
+Linux Docker with GCC 12.2 (Debug and Release). Topic metadata persistence
+remains pending. Phases 4–8 have not started.
 
 Follow the dependencies below. Each phase is split into small, testable increments; do not implement a whole phase in one response unless the owner explicitly requests it. Start with a working storage engine, then broker core, then network. Every increment must compile/test before progressing.
 
