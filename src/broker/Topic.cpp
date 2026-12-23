@@ -7,8 +7,14 @@ namespace mq
 {
     namespace
     {
-        void ensureDirectory(const std::filesystem::path &path)
+        void prepareDirectory(const std::filesystem::path &path, Topic::OpenMode mode)
         {
+            if (mode == Topic::OpenMode::Restore)
+            {
+                if (!std::filesystem::is_directory(std::filesystem::symlink_status(path)))
+                    throw std::runtime_error("Missing or invalid topic directory");
+                return;
+            }
             if (std::filesystem::is_symlink(path))
                 throw std::invalid_argument("Unexpected symbolic link in topic storage");
             std::filesystem::create_directory(path);
@@ -16,7 +22,7 @@ namespace mq
     }
 
     Topic::Topic(const std::filesystem::path &data_dir, std::string name,
-                 std::uint32_t partition_count, std::uint32_t max_record_bytes)
+                 std::uint32_t partition_count, std::uint32_t max_record_bytes, OpenMode mode)
         : name_(std::move(name))
     {
         // A topic name must be a single directory component.
@@ -26,17 +32,20 @@ namespace mq
         if (partition_count == 0)
             throw std::invalid_argument("A topic needs at least one partition");
 
-        std::filesystem::create_directories(data_dir);
+        if (mode == OpenMode::CreateOrOpen)
+            std::filesystem::create_directories(data_dir);
         const auto topics = data_dir / "topics";
         const auto root = topics / name_;
-        ensureDirectory(topics);
-        ensureDirectory(root);
+        prepareDirectory(topics, mode);
+        prepareDirectory(root, mode);
 
         for (std::uint32_t id = 0; id < partition_count; ++id)
         {
             const auto directory = root / ("partition-" + std::to_string(id));
-            ensureDirectory(directory);
+            prepareDirectory(directory, mode);
             const auto path = directory / "00000000000000000000.log";
+            if (mode == OpenMode::Restore && !std::filesystem::is_regular_file(std::filesystem::symlink_status(path)))
+                throw std::runtime_error("Missing or invalid partition log");
             partitions_.push_back(std::make_unique<Partition>(path, max_record_bytes));
         }
     }

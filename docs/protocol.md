@@ -106,7 +106,20 @@ A complete record may survive even if the writer never reported success.
 Without checksums, some damage can look like valid data or an incomplete tail.
 The tests cover process exit and simulated torn writes. Power loss is untested.
 
-### Planned log behavior
+## Topic metadata
+
+`topic-metadata.dat` is an AppendLog in the broker's data directory. Each
+registration uses the existing record format with a consecutive metadata
+offset starting at zero, timestamp zero, topic name as key and positive
+decimal uint32 partition count as payload. The encoded limit is 293 bytes
+(28 framing bytes, 255 name bytes and 10 count digits). The broker's configured
+message size limit applies separately to partition logs.
+
+An incomplete final entry follows the same recovery rules as a message log.
+Only complete registrations restore topics. Unregistered directories can
+remain after interrupted creation. The broker never infers counts from them.
+
+## Planned log behavior
 
 - One log per partition; segment filename uses its base logical offset, e.g. 00000000000000000000.log.
 - Logical offsets are not byte positions. Sparse index entries map selected logical offsets to file byte positions. Rebuild indexes from the log at startup initially.

@@ -1,13 +1,48 @@
 #include "broker/Broker.hpp"
 
+#include <charconv>
 #include <stdexcept>
 #include <utility>
 
 namespace mq
 {
-    Broker::Broker(std::filesystem::path data_dir, std::uint32_t max_record_bytes)
-        : data_dir_(std::move(data_dir)), max_record_bytes_(max_record_bytes)
+    namespace
     {
+        // 28 framing bytes, up to 255 name bytes and 10 decimal uint32 digits.
+        constexpr std::uint32_t metadata_record_bytes = 28 + 255 + 10;
+
+        std::filesystem::path metadataPath(const std::filesystem::path &data_dir)
+        {
+            std::filesystem::create_directories(data_dir);
+            return data_dir / "topic-metadata.dat";
+        }
+
+        std::uint32_t parseCount(const std::string &text)
+        {
+            std::uint32_t count{};
+            const auto end = text.data() + text.size();
+            const auto [ptr, error] = std::from_chars(text.data(), end, count);
+            if (error != std::errc{} || ptr != end || count == 0)
+                throw std::runtime_error("Invalid partition count in topic metadata");
+            return count;
+        }
+    }
+
+    Broker::Broker(std::filesystem::path data_dir, std::uint32_t max_record_bytes)
+        : data_dir_(std::move(data_dir)), max_record_bytes_(max_record_bytes),
+          metadata_(metadataPath(data_dir_), metadata_record_bytes)
+    {
+        for (std::uint64_t offset = 0; offset < metadata_.nextOffset(); ++offset)
+        {
+            const auto record = metadata_.read(offset);
+            const auto &name = record.message.key;
+            const auto count = parseCount(record.message.payload);
+            if (topics_.contains(name))
+                throw std::runtime_error("Duplicate topic in metadata");
+
+            topics_.emplace(name, std::make_shared<Topic>(data_dir_, name, count, max_record_bytes_,
+                                                         Topic::OpenMode::Restore));
+        }
     }
 
     void Broker::createTopic(const std::string &name, std::uint32_t partition_count)
@@ -23,6 +58,10 @@ namespace mq
         try
         {
             topic = std::make_shared<Topic>(data_dir_, name, partition_count, max_record_bytes_);
+
+            // Serialize only the metadata append. Publish the topic after the flush.
+            std::lock_guard metadata_lock(metadata_mutex_);
+            metadata_.append({metadata_.nextOffset(), 0, {name, std::to_string(partition_count)}});
         }
         catch (...)
         {

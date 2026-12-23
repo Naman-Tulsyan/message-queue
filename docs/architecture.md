@@ -29,13 +29,12 @@ partition. IDs start at zero. Invalid IDs throw `std::out_of_range`.
 Each partition has its own offsets and mutex. The fixed vector owns each
 partition through a unique pointer so its mutex stays in place.
 
-Reopen with the same name, count and settings. The caller supplies these
-values until topic metadata is persisted. A different count can omit existing
-partitions or create new directories.
+When using Topic directly, provide the original name, count and settings.
+Broker restores the name and count automatically from its metadata log.
 
 ## Broker registry (Phase 3.3)
 
-[Broker](../include/broker/Broker.hpp) starts with an empty in-memory registry.
+[Broker](../include/broker/Broker.hpp) owns an in-memory topic registry.
 `createTopic(name, count)` reserves the name under a mutex, then opens the
 topic's logs outside the lock. A duplicate creation throws `std::invalid_argument`.
 Only a fully initialized topic becomes available. Failed initialization
@@ -47,8 +46,19 @@ look up the topic by name. Missing topics and topics still opening throw
 so the topic stays alive while the operation runs with the lock released.
 The partition mutex still protects offset assignment, append and fetch.
 
-After restart, call `createTopic` again with the original name and count to
-open existing logs. Automatic metadata restoration is pending.
+## Broker restart (Phase 3.4)
+
+After opening the partitions, the creator appends the topic name and count
+to [the metadata log](protocol.md#topic-metadata). A separate mutex serializes
+metadata offset assignment and append. The registry exposes the topic only
+after the append succeeds. If a write or flush fails, reopen the broker to
+recover before retrying. A complete entry may have reached disk.
+
+The Broker constructor replays registrations, opens each existing partition
+and rebuilds its index before accepting calls. Duplicate names, malformed
+counts and missing registered logs stop startup. The data directory must be
+under the broker's control. Startup scans all logs, so its cost grows with
+the amount of retained data.
 
 ## Intended system overview
 

@@ -43,6 +43,14 @@ messages directly through the C++ API using temporary log files. The
 [topic test](tests/topic_test.cpp) shows how to select a partition explicitly
 and reopen a topic. The [broker test](tests/broker_test.cpp) shows how to
 register multiple topics and route messages by name and partition ID.
+The [recovery test](tests/broker_recovery_test.cpp) opens a second broker
+after closing the first and reads existing messages without recreating topics.
+
+Keep `topic-metadata.dat` and the `topics/` tree together in the same data
+directory. Reopen with a record limit that covers existing messages. For
+logs created before Phase 3.4, register each topic once with its original
+partition count. An absent metadata file starts an empty registry.
+
 The final command prints
 `Message broker development build` and exits. No server starts yet.
 Docker removes the container and build files on exit, so each run recompiles.

@@ -23,6 +23,8 @@ namespace mq
 
         std::filesystem::path data_dir_;
         std::uint32_t max_record_bytes_;
+        AppendLog metadata_;
+        std::mutex metadata_mutex_;
         mutable std::mutex mutex_;
         // A null entry reserves the name while the topic opens its logs.
         std::unordered_map<std::string, std::shared_ptr<Topic>> topics_;
