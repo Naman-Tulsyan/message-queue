@@ -15,6 +15,24 @@ Beyond that offset it throws `std::out_of_range`. Both operations hold the
 partition mutex during file I/O. A slow flush can delay readers of that
 partition, while other partitions have independent locks.
 
+## Topic API (Phase 3.2)
+
+[Topic](../include/broker/Topic.hpp) takes a trusted data directory, a topic
+name, a positive partition count and a maximum encoded record size. Each
+partition opens its own log under
+`topics/<name>/partition-<id>/00000000000000000000.log`. A name must be a
+single Linux directory component. Empty names, `.`, `..`, slashes and NUL
+bytes are rejected. Keep the storage tree under the broker's control.
+
+`publish(id, message)` and `fetch(id, offset)` route directly to the selected
+partition. IDs start at zero. Invalid IDs throw `std::out_of_range`.
+Each partition has its own offsets and mutex. The fixed vector owns each
+partition through a unique pointer so its mutex stays in place.
+
+Reopen with the same name, count and settings. The caller supplies these
+values until topic metadata is persisted. A different count can omit existing
+partitions or create new directories.
+
 ## Intended system overview
 
 ```mermaid

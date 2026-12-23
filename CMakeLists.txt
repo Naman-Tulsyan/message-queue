@@ -41,7 +41,15 @@ target_link_libraries(partition_test PRIVATE partition)
 set_target_properties(partition partition_test PROPERTIES CXX_EXTENSIONS OFF)
 add_test(NAME partition COMMAND partition_test)
 
+add_library(topic src/broker/Topic.cpp)
+target_link_libraries(topic PUBLIC partition)
+
+add_executable(topic_test tests/topic_test.cpp)
+target_link_libraries(topic_test PRIVATE topic)
+set_target_properties(topic topic_test PROPERTIES CXX_EXTENSIONS OFF)
+add_test(NAME topic COMMAND topic_test)
+
 # Keep assert checks active even when Release builds define NDEBUG.
-foreach(test_target IN ITEMS record_test record_codec_test append_log_test partition_test)
+foreach(test_target IN ITEMS record_test record_codec_test append_log_test partition_test topic_test)
     target_compile_options(${test_target} PRIVATE -UNDEBUG)
 endforeach()

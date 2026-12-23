@@ -39,7 +39,9 @@ build files in `/tmp/build` inside the container, then invokes Make to compile
 the C++20 targets. CTest checks startup output, record values, binary
 encoding and decoding, single-file storage and restart recovery. The
 [partition test](tests/partition_test.cpp) exercises publishing and fetching
-messages directly through the C++ API using temporary log files.
+messages directly through the C++ API using temporary log files. The
+[topic test](tests/topic_test.cpp) shows how to select a partition explicitly
+and reopen a topic.
 The final command prints
 `Message broker development build` and exits. No server starts yet.
 Docker removes the container and build files on exit, so each run recompiles.
