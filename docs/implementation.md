@@ -10,7 +10,12 @@ added single-writer appends to a new file. Increment 2.4 added an in-memory
 index and reads by logical offset. Increment 2.5 added index reconstruction,
 incomplete-tail repair and append after reopen. All four CTest tests passed on
 macOS and in Linux Docker with GCC 12.2 (Debug and Release). Linux also tested
-reopening after writer process exit without destructors. Phases 3–8 have not started.
+reopening after writer process exit without destructors.
+
+Phase 3 is in progress. Increment 3.1 added single-message publish and fetch
+through Partition. All five CTest tests passed on macOS and in Linux Docker
+with GCC 12.2 (Debug and Release). Topic routing, the broker registry and
+topic metadata persistence remain pending. Phases 4–8 have not started.
 
 Follow the dependencies below. Each phase is split into small, testable increments; do not implement a whole phase in one response unless the owner explicitly requests it. Start with a working storage engine, then broker core, then network. Every increment must compile/test before progressing.
 

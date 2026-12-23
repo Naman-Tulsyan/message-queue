@@ -1,6 +1,21 @@
 # Architecture
 
-## System overview
+## Partition API (Phase 3.1)
+
+Each [Partition](../include/broker/Partition.hpp) owns one AppendLog and a
+mutex. Construct it with a log path and a maximum encoded record size.
+`publish(message)` takes the next offset from the log, adds the current Unix
+time in milliseconds and returns the offset after the append succeeds.
+Reopening the log restores the next offset. Timestamps can repeat or move
+backward, so offsets define the order.
+
+`fetch(offset)` returns one record without advancing any consumer state.
+At the next offset it returns `std::nullopt`, so a caller can poll again.
+Beyond that offset it throws `std::out_of_range`. Both operations hold the
+partition mutex during file I/O. A slow flush can delay readers of that
+partition, while other partitions have independent locks.
+
+## Intended system overview
 
 ```mermaid
 flowchart TD

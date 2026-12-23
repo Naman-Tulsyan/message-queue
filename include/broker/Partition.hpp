@@ -1,0 +1,23 @@
+#pragma once
+
+#include "storage/AppendLog.hpp"
+
+#include <mutex>
+#include <optional>
+
+namespace mq
+{
+    class Partition
+    {
+    public:
+        Partition(const std::filesystem::path &path, std::uint32_t max_record_bytes);
+
+        std::uint64_t publish(Message message);
+        // Exactly at the end returns nullopt. Beyond it throws std::out_of_range.
+        std::optional<Record> fetch(std::uint64_t offset) const;
+
+    private:
+        mutable std::mutex mutex_;
+        AppendLog log_;
+    };
+}
