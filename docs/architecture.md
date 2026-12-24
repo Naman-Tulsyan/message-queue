@@ -117,7 +117,8 @@ a publish may already have succeeded. Calls block without a timeout.
 ## Single-message producer (Phase 4.5b)
 
 [Producer](../include/clients/Producer.hpp) borrows a TcpClient. Calls on
-the same connection must be serialized. The caller picks the partition.
+the same connection must be serialized. The caller can pick the partition
+or use the message key.
 Each producer numbers requests starting at one and encodes one message
 using the client's frame limit. A local encoding failure consumes no ID.
 The broker enforces its own record and fetch size limits.
@@ -126,6 +127,17 @@ TcpClient validates the reply header. Producer decodes the acknowledgment
 and requires identical first and last offsets for a single message. Broker
 errors carry a status and no offset. A missing or malformed acknowledgment
 leaves the publish outcome uncertain, so the producer does not retry.
+
+## Producer metadata discovery (Phase 4.6)
+
+`publish(topic, message)` looks up the partition count with GET_METADATA
+and applies the [key routing rule](protocol.md#key-routing). A successful
+lookup replaces the producer's single cached topic. This saves a round trip
+for repeated publishes to one topic and bounds memory. Alternating topics
+requires fresh lookups. A failed lookup returns its status without publishing.
+An explicit partition bypasses discovery. UNKNOWN_TOPIC and UNKNOWN_PARTITION
+on publish clear a matching cache entry. The next keyed call can refresh it.
+No failed publish is automatically retried.
 
 ## Consumer read position (Phase 4.5c)
 

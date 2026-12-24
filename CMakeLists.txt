@@ -121,6 +121,12 @@ set_target_properties(producer producer_test PROPERTIES CXX_EXTENSIONS OFF)
 add_test(NAME producer_publish COMMAND producer_test)
 set_tests_properties(producer_publish PROPERTIES TIMEOUT 10)
 
+add_executable(partition_routing_test tests/partition_routing_test.cpp)
+target_link_libraries(partition_routing_test PRIVATE producer Threads::Threads)
+set_target_properties(partition_routing_test PROPERTIES CXX_EXTENSIONS OFF)
+add_test(NAME partition_routing COMMAND partition_routing_test)
+set_tests_properties(partition_routing PROPERTIES TIMEOUT 10)
+
 add_library(consumer clients/Consumer.cpp)
 target_link_libraries(consumer PUBLIC tcp_client)
 
@@ -139,6 +145,6 @@ set_tests_properties(broker_tcp PROPERTIES TIMEOUT 15)
 
 # Keep assert checks active even when Release builds define NDEBUG.
 foreach(test_target IN ITEMS record_test record_codec_test append_log_test partition_test topic_test broker_test broker_recovery_test tcp_server_test frame_io_test
-                             protocol_codec_test publish_codec_test fetch_codec_test dispatch_test tcp_client_test producer_test consumer_test)
+                             protocol_codec_test publish_codec_test fetch_codec_test dispatch_test tcp_client_test producer_test consumer_test partition_routing_test)
     target_compile_options(${test_target} PRIVATE -UNDEBUG)
 endforeach()

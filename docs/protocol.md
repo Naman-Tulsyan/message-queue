@@ -70,6 +70,21 @@ UNKNOWN_TOPIC (2), IO_ERROR (4) and UNKNOWN_PARTITION (5) carry no offsets.
 The codec rejects reversed ranges. Matching the response ID and range to
 the original request belongs to the caller.
 
+### Key routing
+
+The producer sends a concrete partition ID in every PUBLISH request.
+For automatic selection, compute FNV-1a using a 64-bit unsigned accumulator
+initialized to 14695981039346656037. For each unsigned key byte in order,
+XOR the accumulator with that byte and multiply by 1099511628211 modulo
+2^64. Include embedded zeros. Take the final value modulo the positive
+partition count. The payload and topic name do not enter the hash.
+
+| Key bytes (hex) | Partition count | Selected ID |
+| --- | ---: | ---: |
+| 68 65 6c 6c 6f | 7 | 5 |
+| empty | 7 | 2 |
+| 6b 00 ff | 11 | 4 |
+
 ### Fetch bodies (Phase 4.3c)
 
 FETCH uses opcode 4. Both directions start with version 1 (u8), opcode

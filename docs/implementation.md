@@ -19,7 +19,7 @@ by topic name and partition ID. Increment 3.4 added topic metadata persistence
 and automatic registry recovery. All eight CTest tests passed on macOS and in
 Linux Docker with GCC 12.2 (Debug and Release).
 
-Phase 4 is in progress. Increment 4.1 added blocking loopback TCP and a
+Phase 4 blocking TCP baseline verified. Increment 4.1 added blocking loopback TCP and a
 single-client echo demo. Increment 4.2 added bounded length-prefixed frame I/O.
 All ten CTest tests passed on macOS and in Linux Docker with GCC 12.2 (Debug
 and Release). A separate macOS check verified a 64 KiB raw echo round trip.
@@ -32,9 +32,10 @@ including a publish and fetch across two broker processes using the same
 data directory. Increment 4.5a added a reusable blocking TcpClient and
 response header validation. Increment 4.5b added a single-message Producer
 with explicit partition selection. Increment 4.5c added a Consumer with
-bounded fetches and local offset tracking. All seventeen tests passed on
-macOS and in Linux Docker (Debug and Release). Client metadata discovery
-and stable key partitioning remain pending.
+bounded fetches and local offset tracking. Increment 4.6 added producer
+metadata discovery and stable key routing. All eighteen tests passed on
+macOS and in Linux Docker (Debug and Release), including keyed publishing
+across a broker restart. The server still handles one client at a time.
 Phases 5–8 have not started.
 
 Follow the dependencies below. Each phase is split into small, testable increments; do not implement a whole phase in one response unless the owner explicitly requests it. Start with a working storage engine, then broker core, then network. Every increment must compile/test before progressing.

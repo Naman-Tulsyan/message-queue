@@ -218,9 +218,21 @@ mq::PublishResult publishOrder(mq::TcpClient &client)
 }
 ```
 
-On success, `result.status` is `mq::Status::Ok` and `result.offset` holds the
-assigned offset, which can be zero. A broker error returns its status with
-an empty offset. Transport and malformed reply errors throw. If a reply
+To let the producer select the partition, omit the partition ID. Keep the
+producer alive to reuse its most recent successful metadata lookup.
+
+```cpp
+mq::Producer producer(client);
+const auto result = producer.publish("orders", {"customer123", "Order created"});
+```
+
+The same key bytes select the same partition while the count stays fixed.
+With three partitions, `customer123` selects partition 0. Empty keys also
+share one partition. Use explicit IDs to spread keyless messages.
+
+On success, `result.status` is `mq::Status::Ok` and `result.partition_id` and
+`result.offset` identify the record. Either number can be zero. A broker
+error leaves both fields empty. Transport and malformed reply errors throw. If a reply
 is lost, the message may already be on disk. The producer never retries.
 
 The [integration test](tests/dispatch_test.cpp) creates the topic and
@@ -228,8 +240,8 @@ publishes over the same connection. Run it alongside the producer test
 from a configured macOS build.
 
 ```sh
-cmake --build build/host --target producer_test dispatch_test
-ctest --test-dir build/host -R '^(producer_publish|broker_tcp)$' --output-on-failure
+cmake --build build/host --target producer_test partition_routing_test dispatch_test
+ctest --test-dir build/host -R '^(producer_publish|partition_routing|broker_tcp)$' --output-on-failure
 ```
 
 ## Fetch through the C++ Consumer

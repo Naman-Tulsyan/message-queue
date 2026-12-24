@@ -90,6 +90,8 @@ int main(int argc, char **argv)
         const auto other = producer.publish("orders", 0, message);
         const auto next = producer.publish("orders", 0, message);
         assert(other.offset == 0 && next.offset == 1);
+        const auto routed = producer.publish("orders", {"a", "before restart"});
+        assert(routed.partition_id == 0 && routed.offset == 2);
     });
 
     session(argv[1], temp.path, [&](mq::TcpClient &client) {
@@ -112,6 +114,14 @@ int main(int argc, char **argv)
         const auto next = other.fetch();
         assert(next.records.size() == 1 && next.records.front().offset == 1);
         assert(other.nextOffset() == 2 && consumer.nextOffset() == 1);
+
+        mq::Producer fresh(client);
+        const auto routed = fresh.publish("orders", {"a", "after restart"});
+        assert(routed.partition_id == 0 && routed.offset == 3);
+        const auto before = other.fetch();
+        const auto after = other.fetch();
+        assert(before.records.size() == 1 && before.records.front().message.payload == "before restart");
+        assert(after.records.size() == 1 && after.records.front().message.payload == "after restart");
 
         mq::Consumer ahead(client, "g", "orders", 1, 2);
         const auto beyond = ahead.fetch();
