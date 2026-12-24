@@ -52,8 +52,26 @@ logs created before Phase 3.4, register each topic once with its original
 partition count. An absent metadata file starts an empty registry.
 
 The final command prints
-`Message broker development build` and exits. No server starts yet.
+`Message broker development build` and exits. The default command starts no listener.
 Docker removes the container and build files on exit, so each run recompiles.
+
+## Try the blocking TCP echo demo
+
+The [loopback test](tests/tcp_server_test.cpp) runs in the Docker suite.
+For an interactive demo with a local C++20 compiler and CMake, run these
+commands in one terminal.
+
+```sh
+cmake -S . -B build/host
+cmake --build build/host --target broker
+./build/host/broker --echo-once
+```
+
+In a second terminal on the same machine, run `nc 127.0.0.1 PORT` using
+the printed port number. Type a line and press Enter to see the echo.
+Close the client with Ctrl+C. The server exits after that connection.
+The demo only echoes bytes. It does not read or write broker data.
+When running inside Docker, the client must share the container's loopback.
 
 ## Start here
 

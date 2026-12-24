@@ -60,6 +60,20 @@ counts and missing registered logs stop startup. The data directory must be
 under the broker's control. Startup scans all logs, so its cost grows with
 the amount of retained data.
 
+## Blocking TCP baseline (Phase 4.1)
+
+[TcpServer](../include/network/TcpServer.hpp) owns an IPv4 loopback listener.
+Port zero asks the OS for an available port. Each blocking `accept()` returns
+a TcpConnection that owns the accepted socket. Closing the connection leaves
+the listener available for another accept. Both types close their descriptors
+on destruction and disallow copying.
+
+`receive` reads up to the caller's buffer size and returns zero on orderly
+end of stream. `sendAll` retries short writes until it sends the entire buffer
+or encounters an error. The `--echo-once` demo serves one connection with a
+4096-byte buffer. An idle client can block it indefinitely. Request framing,
+broker dispatch and the non-blocking Reactor are still planned.
+
 ## Intended system overview
 
 ```mermaid
