@@ -12,6 +12,8 @@ namespace mq
     public:
         explicit TcpClient(std::uint16_t port, std::uint32_t max_body_bytes = 1024 * 1024);
 
+        std::uint32_t maxBodyBytes() const noexcept { return max_body_bytes_; }
+
         // The caller supplies an encoded request body and decodes the returned body.
         std::string request(std::string_view body);
 

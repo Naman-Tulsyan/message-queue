@@ -1,5 +1,5 @@
 #include "TestSupport.hpp"
-#include "clients/TcpClient.hpp"
+#include "clients/Producer.hpp"
 #include "protocol/ProtocolCodec.hpp"
 
 #include <cstdio>
@@ -72,10 +72,11 @@ int main(int argc, char **argv)
             const auto body = mq::encodePublishRequest(request, publish_limits);
             return mq::decodePublishResponse(client.request(body));
         };
-        const auto unknown = publish({3, "missing", 0, {message}});
-        assert(unknown.status == Status::UnknownTopic);
-        const auto invalid = publish({4, "orders", 2, {message}});
-        assert(invalid.status == Status::UnknownPartition);
+        mq::Producer producer(client);
+        const auto unknown = producer.publish("missing", 0, message);
+        assert(unknown.status == Status::UnknownTopic && !unknown.offset);
+        const auto invalid = producer.publish("orders", 2, message);
+        assert(invalid.status == Status::UnknownPartition && !invalid.offset);
         const auto batch = publish({5, "orders", 1, {message, message}});
         assert(batch.status == Status::InvalidRequest);
         // Fits the publish frame but would exceed the 1 MiB fetch response by one byte.
@@ -84,9 +85,11 @@ int main(int argc, char **argv)
             {9, "orders", 1, {{"", std::string(cap - 43, 'x')}}}, {cap, 1, cap});
         const auto too_large = mq::decodePublishResponse(client.request(large));
         assert(too_large.status == Status::InvalidRequest);
-        const auto ack = publish({6, "orders", 1, {message}});
-        assert(ack.status == Status::Ok && ack.request_id == 6);
-        assert(ack.offsets && ack.offsets->first == 0 && ack.offsets->last == 0);
+        const auto ack = producer.publish("orders", 1, message);
+        assert(ack.status == Status::Ok && ack.offset == 0);
+        const auto other = producer.publish("orders", 0, message);
+        const auto next = producer.publish("orders", 0, message);
+        assert(other.offset == 0 && next.offset == 1);
     });
 
     session(argv[1], temp.path, [&](mq::TcpClient &client) {

@@ -114,6 +114,19 @@ an I/O failure, invalid frame or mismatched response header closes the socket.
 The caller must construct a new client. There is no automatic retry because
 a publish may already have succeeded. Calls block without a timeout.
 
+## Single-message producer (Phase 4.5b)
+
+[Producer](../include/clients/Producer.hpp) borrows a TcpClient. Calls on
+the same connection must be serialized. The caller picks the partition.
+Each producer numbers requests starting at one and encodes one message
+using the client's frame limit. A local encoding failure consumes no ID.
+The broker enforces its own record and fetch size limits.
+
+TcpClient validates the reply header. Producer decodes the acknowledgment
+and requires identical first and last offsets for a single message. Broker
+errors carry a status and no offset. A missing or malformed acknowledgment
+leaves the publish outcome uncertain, so the producer does not retry.
+
 ## Intended system overview
 
 ```mermaid

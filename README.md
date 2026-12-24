@@ -202,6 +202,36 @@ cmake --build build/host --target tcp_client_test dispatch_test
 ctest --test-dir build/host -R '^(tcp_client_exchange|broker_tcp)$' --output-on-failure
 ```
 
+## Publish through the C++ Producer
+
+Link the `producer` CMake target. Use an existing topic and keep the client
+alive for the producer's lifetime. In this example, `orders` needs at least
+two partitions because IDs start at zero.
+
+```cpp
+#include "clients/Producer.hpp"
+
+mq::PublishResult publishOrder(mq::TcpClient &client)
+{
+    mq::Producer producer(client);
+    return producer.publish("orders", 1, {"customer123", "Order created"});
+}
+```
+
+On success, `result.status` is `mq::Status::Ok` and `result.offset` holds the
+assigned offset, which can be zero. A broker error returns its status with
+an empty offset. Transport and malformed reply errors throw. If a reply
+is lost, the message may already be on disk. The producer never retries.
+
+The [integration test](tests/dispatch_test.cpp) creates the topic and
+publishes over the same connection. Run it alongside the producer test
+from a configured macOS build.
+
+```sh
+cmake --build build/host --target producer_test dispatch_test
+ctest --test-dir build/host -R '^(producer_publish|broker_tcp)$' --output-on-failure
+```
+
 ## Start here
 
 - [Requirements](docs/requirements.md)

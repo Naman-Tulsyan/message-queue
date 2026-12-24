@@ -112,8 +112,17 @@ set_target_properties(tcp_client_test PROPERTIES CXX_EXTENSIONS OFF)
 add_test(NAME tcp_client_exchange COMMAND tcp_client_test)
 set_tests_properties(tcp_client_exchange PROPERTIES TIMEOUT 10)
 
+add_library(producer clients/Producer.cpp)
+target_link_libraries(producer PUBLIC tcp_client)
+
+add_executable(producer_test tests/producer_test.cpp)
+target_link_libraries(producer_test PRIVATE producer Threads::Threads)
+set_target_properties(producer producer_test PROPERTIES CXX_EXTENSIONS OFF)
+add_test(NAME producer_publish COMMAND producer_test)
+set_tests_properties(producer_publish PROPERTIES TIMEOUT 10)
+
 add_executable(dispatch_test tests/dispatch_test.cpp)
-target_link_libraries(dispatch_test PRIVATE tcp_client)
+target_link_libraries(dispatch_test PRIVATE producer)
 add_dependencies(dispatch_test broker)
 set_target_properties(request_dispatcher dispatch_test PROPERTIES CXX_EXTENSIONS OFF)
 add_test(NAME broker_tcp COMMAND dispatch_test $<TARGET_FILE:broker>)
@@ -121,6 +130,6 @@ set_tests_properties(broker_tcp PROPERTIES TIMEOUT 15)
 
 # Keep assert checks active even when Release builds define NDEBUG.
 foreach(test_target IN ITEMS record_test record_codec_test append_log_test partition_test topic_test broker_test broker_recovery_test tcp_server_test frame_io_test
-                             protocol_codec_test publish_codec_test fetch_codec_test dispatch_test tcp_client_test)
+                             protocol_codec_test publish_codec_test fetch_codec_test dispatch_test tcp_client_test producer_test)
     target_compile_options(${test_target} PRIVATE -UNDEBUG)
 endforeach()

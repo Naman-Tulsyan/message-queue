@@ -30,9 +30,10 @@ Increment 4.4 connected all four operations to the broker over blocking TCP.
 All fourteen tests passed on macOS and in Linux Docker (Debug and Release),
 including a publish and fetch across two broker processes using the same
 data directory. Increment 4.5a added a reusable blocking TcpClient and
-response header validation. All fifteen tests passed on macOS and in Linux
-Docker (Debug and Release). Producer and Consumer APIs and stable key
-partitioning remain pending.
+response header validation. Increment 4.5b added a single-message Producer
+with explicit partition selection. All sixteen tests passed on macOS and in
+Linux Docker (Debug and Release). The Consumer API, metadata discovery and
+stable key partitioning remain pending.
 Phases 5–8 have not started.
 
 Follow the dependencies below. Each phase is split into small, testable increments; do not implement a whole phase in one response unless the owner explicitly requests it. Start with a working storage engine, then broker core, then network. Every increment must compile/test before progressing.
