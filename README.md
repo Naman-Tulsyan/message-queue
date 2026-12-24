@@ -133,6 +133,18 @@ ctest --test-dir build/host -R '^tcp_framing$' --output-on-failure
 
 The full Docker test command also runs this test.
 
+## Test topic request and response bodies
+
+The [protocol codec test](tests/protocol_codec_test.cpp) checks the
+[wire format](docs/protocol.md#topic-request-and-response-bodies-phase-43a)
+for creating a topic and looking up its partition count. Run it without a
+listening server from a configured macOS build.
+
+```sh
+cmake --build build/host --target protocol_codec_test
+ctest --test-dir build/host -R '^protocol_codec$' --output-on-failure
+```
+
 ## Start here
 
 - [Requirements](docs/requirements.md)

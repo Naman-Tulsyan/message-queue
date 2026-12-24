@@ -79,8 +79,14 @@ or encounters an error. The `--echo-once` demo serves one connection with a
 [length-prefixed frame](protocol.md#tcp-wire-framing). The reader limits each
 receive to the remaining bytes of the current prefix or body. The next frame
 stays in the socket buffer until the next call. One writer must finish a
-frame before another writer uses the same connection. Request decoding,
-broker dispatch and the non-blocking Reactor remain planned.
+frame before another writer uses the same connection.
+
+## Topic protocol codec (Phase 4.3a)
+
+[ProtocolCodec](../include/protocol/ProtocolCodec.hpp) converts topic requests
+and responses to and from binary frame bodies. It handles CREATE_TOPIC and
+GET_METADATA independently of sockets and storage. The echo demo still uses
+raw bytes. Broker dispatch and the non-blocking Reactor remain planned.
 
 ## Intended system overview
 

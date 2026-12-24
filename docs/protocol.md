@@ -15,7 +15,37 @@ body raises `std::runtime_error`. A zero length raises `std::invalid_argument`
 and an oversized length raises `std::length_error`. Close the connection on
 a receive error because unread bytes may remain. The raw echo demo bypasses framing.
 
-### Planned request and response bodies
+### Topic request and response bodies (Phase 4.3a)
+
+[ProtocolCodec](../include/protocol/ProtocolCodec.hpp) encodes one version 1
+body. All integers are unsigned and big-endian. FrameIO adds the outer length.
+
+| Operation | Code | Fields after version (u8), code (u8), request ID (u32) |
+| --- | --- | --- |
+| CREATE_TOPIC | 1 | name length (u32), name bytes, partition count (u32) |
+| GET_METADATA | 2 | name length (u32), name bytes |
+
+A topic name occupies 1–255 bytes. The names `.` and `..`, slash and NUL bytes
+are invalid. Partition counts must be positive. No per-topic settings are
+encoded in this increment.
+
+Responses repeat the version, operation and request ID, then carry a u16
+status. Success includes a positive u32 partition count. Error bodies end
+after the status. The caller is responsible for matching the response to
+the outstanding request.
+
+| Status | Code |
+| --- | --- |
+| OK | 0 |
+| INVALID_REQUEST | 1 |
+| UNKNOWN_TOPIC | 2 |
+| TOPIC_EXISTS | 3 |
+| IO_ERROR | 4 |
+
+Malformed bodies, unsupported codes and extra bytes raise
+`std::invalid_argument`. The codec performs no network or broker operations.
+
+### General v1 contract and planned extensions
 
 - A frame starts with a 32-bit unsigned length in network byte order (big-endian), counting bytes after the length field.
 - Body begins with protocol version (u8), operation code (u8), request ID (u32), followed by operation-specific data. Responses additionally contain a status code (u16).

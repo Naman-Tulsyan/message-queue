@@ -79,7 +79,17 @@ set_target_properties(frame_io_test PROPERTIES CXX_EXTENSIONS OFF)
 add_test(NAME tcp_framing COMMAND frame_io_test)
 set_tests_properties(tcp_framing PROPERTIES TIMEOUT 10)
 
+add_library(protocol_codec src/protocol/ProtocolCodec.cpp)
+target_include_directories(protocol_codec PUBLIC include)
+target_compile_features(protocol_codec PUBLIC cxx_std_20)
+
+add_executable(protocol_codec_test tests/protocol_codec_test.cpp)
+target_link_libraries(protocol_codec_test PRIVATE protocol_codec)
+set_target_properties(protocol_codec protocol_codec_test PROPERTIES CXX_EXTENSIONS OFF)
+add_test(NAME protocol_codec COMMAND protocol_codec_test)
+
 # Keep assert checks active even when Release builds define NDEBUG.
-foreach(test_target IN ITEMS record_test record_codec_test append_log_test partition_test topic_test broker_test broker_recovery_test tcp_server_test frame_io_test)
+foreach(test_target IN ITEMS record_test record_codec_test append_log_test partition_test topic_test broker_test broker_recovery_test tcp_server_test frame_io_test
+                             protocol_codec_test)
     target_compile_options(${test_target} PRIVATE -UNDEBUG)
 endforeach()
