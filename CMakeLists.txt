@@ -62,7 +62,7 @@ target_link_libraries(broker_recovery_test PRIVATE broker_core)
 set_target_properties(broker_recovery_test PROPERTIES CXX_EXTENSIONS OFF)
 add_test(NAME broker_recovery COMMAND broker_recovery_test)
 
-add_library(tcp_server src/network/TcpServer.cpp)
+add_library(tcp_server src/network/TcpServer.cpp src/network/FrameIO.cpp)
 target_include_directories(tcp_server PUBLIC include)
 target_compile_features(tcp_server PUBLIC cxx_std_20)
 target_link_libraries(broker PRIVATE tcp_server)
@@ -73,7 +73,13 @@ set_target_properties(tcp_server tcp_server_test PROPERTIES CXX_EXTENSIONS OFF)
 add_test(NAME tcp_loopback COMMAND tcp_server_test)
 set_tests_properties(tcp_loopback PROPERTIES TIMEOUT 10)
 
+add_executable(frame_io_test tests/frame_io_test.cpp)
+target_link_libraries(frame_io_test PRIVATE tcp_server Threads::Threads)
+set_target_properties(frame_io_test PROPERTIES CXX_EXTENSIONS OFF)
+add_test(NAME tcp_framing COMMAND frame_io_test)
+set_tests_properties(tcp_framing PROPERTIES TIMEOUT 10)
+
 # Keep assert checks active even when Release builds define NDEBUG.
-foreach(test_target IN ITEMS record_test record_codec_test append_log_test partition_test topic_test broker_test broker_recovery_test tcp_server_test)
+foreach(test_target IN ITEMS record_test record_codec_test append_log_test partition_test topic_test broker_test broker_recovery_test tcp_server_test frame_io_test)
     target_compile_options(${test_target} PRIVATE -UNDEBUG)
 endforeach()

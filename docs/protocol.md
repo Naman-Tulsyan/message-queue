@@ -4,6 +4,19 @@ This is the intended v1 baseline. Finalize exact field encoding when implementin
 
 ## TCP wire framing
 
+Phase 4.2 implements the outer frame in [FrameIO](../include/network/FrameIO.hpp).
+`sendFrame` and `receiveFrame` accept a caller-supplied body limit. Bodies
+must be nonempty and fit that limit. For example, the bytes `00 00 00 03 41 00 FF`
+carry three body bytes, including a NUL. The prefix excludes its own four bytes.
+
+`receiveFrame` checks the length before allocating and reads exactly one body.
+It returns `std::nullopt` on clean EOF between frames. A partial prefix or
+body raises `std::runtime_error`. A zero length raises `std::invalid_argument`
+and an oversized length raises `std::length_error`. Close the connection on
+a receive error because unread bytes may remain. The raw echo demo bypasses framing.
+
+### Planned request and response bodies
+
 - A frame starts with a 32-bit unsigned length in network byte order (big-endian), counting bytes after the length field.
 - Body begins with protocol version (u8), operation code (u8), request ID (u32), followed by operation-specific data. Responses additionally contain a status code (u16).
 - Specify all integer encodings explicitly. Encode strings and binary blobs as a u32 length plus bytes. Arrays use a bounded u32 item count followed by elements. Payloads may contain arbitrary bytes including NULs.

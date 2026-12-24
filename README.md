@@ -57,9 +57,14 @@ Docker removes the container and build files on exit, so each run recompiles.
 
 ## Try the blocking TCP echo demo
 
-The [loopback test](tests/tcp_server_test.cpp) runs in the Docker suite.
-For an interactive demo with a local C++20 compiler and CMake, run these
-commands in one terminal.
+Choose either macOS or Docker. Open two terminals. The server selects a
+free port each time. Replace `54321` below with the number printed after
+`Listening on 127.0.0.1:`. The server waits for a client at this point.
+
+### Option A — macOS terminals
+
+**Terminal 1** — From the project root with CMake and a C++20 compiler installed,
+build and start the server.
 
 ```sh
 cmake -S . -B build/host
@@ -67,11 +72,66 @@ cmake --build build/host --target broker
 ./build/host/broker --echo-once
 ```
 
-In a second terminal on the same machine, run `nc 127.0.0.1 PORT` using
-the printed port number. Type a line and press Enter to see the echo.
-Close the client with Ctrl+C. The server exits after that connection.
-The demo only echoes bytes. It does not read or write broker data.
-When running inside Docker, the client must share the container's loopback.
+**Terminal 2** — Connect using the printed port.
+
+```sh
+nc 127.0.0.1 54321
+```
+
+### Option B — Docker Desktop on macOS
+
+Build the `message-queue-dev` image as described above. Both processes must
+share the container's loopback interface. The Mac has its own `127.0.0.1`.
+
+**Terminal 1** — From the project root, start a named container.
+
+```sh
+docker run --rm -it --name mq-dev -v "$PWD:/workspace:ro" message-queue-dev bash
+```
+
+At the container prompt, build and start the server.
+
+```sh
+cmake -S . -B /tmp/build
+cmake --build /tmp/build --target broker
+/tmp/build/broker --echo-once
+```
+
+**Terminal 2** — From macOS, open another shell in that same container.
+
+```sh
+docker exec -it mq-dev bash
+```
+
+At the container prompt, install netcat and connect using the printed port.
+
+```sh
+apt-get update
+apt-get install -y netcat-openbsd
+nc 127.0.0.1 54321
+```
+
+### Check the echo and stop
+
+Type `hello` in Terminal 2 and press Enter. You should see a second `hello`
+from the server. Press Ctrl+C in Terminal 2 to disconnect. The server exits
+after one connection. The demo echoes raw bytes and leaves broker data untouched.
+
+For Docker, type `exit` in Terminal 2 and then Terminal 1. The `--rm` option
+removes the container, its build files and its temporary netcat installation.
+
+## Test binary TCP framing
+
+The raw echo demo accepts plain text. The separate [framing test](tests/frame_io_test.cpp)
+sends binary length prefixes and bodies over loopback. To run just that test
+after configuring the macOS build above, use these commands.
+
+```sh
+cmake --build build/host --target frame_io_test
+ctest --test-dir build/host -R '^tcp_framing$' --output-on-failure
+```
+
+The full Docker test command also runs this test.
 
 ## Start here
 

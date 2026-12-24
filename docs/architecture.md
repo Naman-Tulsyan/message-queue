@@ -71,8 +71,16 @@ on destruction and disallow copying.
 `receive` reads up to the caller's buffer size and returns zero on orderly
 end of stream. `sendAll` retries short writes until it sends the entire buffer
 or encounters an error. The `--echo-once` demo serves one connection with a
-4096-byte buffer. An idle client can block it indefinitely. Request framing,
-broker dispatch and the non-blocking Reactor are still planned.
+4096-byte buffer. An idle client can block it indefinitely.
+
+## Blocking frame I/O (Phase 4.2)
+
+[FrameIO](../include/network/FrameIO.hpp) wraps a TcpConnection with a
+[length-prefixed frame](protocol.md#tcp-wire-framing). The reader limits each
+receive to the remaining bytes of the current prefix or body. The next frame
+stays in the socket buffer until the next call. One writer must finish a
+frame before another writer uses the same connection. Request decoding,
+broker dispatch and the non-blocking Reactor remain planned.
 
 ## Intended system overview
 
