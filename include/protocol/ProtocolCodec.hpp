@@ -29,6 +29,14 @@ namespace mq
         OffsetOutOfRange = 6
     };
 
+    struct RequestHeader
+    {
+        Operation operation;
+        std::uint32_t request_id;
+    };
+
+    RequestHeader decodeRequestHeader(std::string_view body);
+
     struct TopicRequest
     {
         Operation operation;

@@ -98,8 +98,19 @@ target_link_libraries(fetch_codec_test PRIVATE protocol_codec)
 set_target_properties(fetch_codec_test PROPERTIES CXX_EXTENSIONS OFF)
 add_test(NAME fetch_codec COMMAND fetch_codec_test)
 
+add_library(request_dispatcher src/broker/RequestDispatcher.cpp)
+target_link_libraries(request_dispatcher PUBLIC broker_core protocol_codec)
+target_link_libraries(broker PRIVATE request_dispatcher)
+
+add_executable(dispatch_test tests/dispatch_test.cpp)
+target_link_libraries(dispatch_test PRIVATE protocol_codec)
+add_dependencies(dispatch_test broker)
+set_target_properties(request_dispatcher dispatch_test PROPERTIES CXX_EXTENSIONS OFF)
+add_test(NAME broker_tcp COMMAND dispatch_test $<TARGET_FILE:broker>)
+set_tests_properties(broker_tcp PROPERTIES TIMEOUT 15)
+
 # Keep assert checks active even when Release builds define NDEBUG.
 foreach(test_target IN ITEMS record_test record_codec_test append_log_test partition_test topic_test broker_test broker_recovery_test tcp_server_test frame_io_test
-                             protocol_codec_test publish_codec_test fetch_codec_test)
+                             protocol_codec_test publish_codec_test fetch_codec_test dispatch_test)
     target_compile_options(${test_target} PRIVATE -UNDEBUG)
 endforeach()

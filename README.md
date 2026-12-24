@@ -148,6 +148,31 @@ cmake --build build/host --target protocol_codec_test publish_codec_test fetch_c
 ctest --test-dir build/host -R '^(protocol|publish|fetch)_codec$' --output-on-failure
 ```
 
+## Run the broker over TCP
+
+From the project root, run the [end-to-end test](tests/dispatch_test.cpp)
+with the macOS toolchain. It starts its own broker on loopback, sends
+binary requests, restarts the broker and reads back the published message.
+The full Docker suite runs this test too.
+
+```sh
+cmake -S . -B build/host
+cmake --build build/host --target dispatch_test
+ctest --test-dir build/host -R '^broker_tcp$' --output-on-failure
+```
+
+To start the server manually with a dedicated writable data directory, run
+`./build/host/broker --serve-once ./data`. Inside the Docker shell from
+the echo walkthrough, use `/tmp/build/broker --serve-once /tmp/mq-data`.
+Container-local files disappear when the container is removed. Mount a named
+volume at the data path to keep them between containers.
+
+The server prints its port and serves multiple [binary requests](docs/protocol.md)
+on one connection. It exits when that client disconnects. Use the echo demo
+for plain-text netcat input. The broker supports topic creation, metadata
+lookup, one message per publish and at most one record per fetch. The group
+field is parsed but ownership and committed offsets are still pending.
+
 ## Start here
 
 - [Requirements](docs/requirements.md)

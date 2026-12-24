@@ -50,7 +50,7 @@ namespace mq
         {
             std::lock_guard lock(mutex_);
             if (!topics_.try_emplace(name).second)
-                throw std::invalid_argument("Topic already registered or being created");
+                throw TopicExists("Topic already registered or being created");
         }
 
         // Opening and recovering logs may be slow. Other topics remain available.

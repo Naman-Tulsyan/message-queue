@@ -102,6 +102,23 @@ Error responses end after the u16 status. Allowed errors are INVALID_REQUEST
 (1), UNKNOWN_TOPIC (2), IO_ERROR (4), UNKNOWN_PARTITION (5) and
 OFFSET_OUT_OF_RANGE (6). Group ownership checks remain pending.
 
+### Blocking dispatcher limits (Phase 4.4)
+
+The executable accepts 1 MiB frame bodies and at most 128 partitions per
+CREATE_TOPIC request. PUBLISH accepts exactly one message. A batch is
+rejected before any write. Key and payload together must leave 44 bytes
+for the FETCH response header, record fields and next offset.
+
+FETCH accepts a positive record count and a byte budget up to 1 MiB minus
+20 bytes. A response returns up to one record. If that record exceeds the
+requested budget, the result is INVALID_REQUEST. At log end an empty
+success preserves the start offset. Reading beyond it returns OFFSET_OUT_OF_RANGE.
+Group names are validated but do not yet control access or track progress.
+
+Malformed bodies with a valid version, operation and request ID get
+INVALID_REQUEST and the session can continue. Invalid framing, incomplete
+headers, unknown versions or unsupported operations end the connection.
+
 ### General v1 contract and planned extensions
 
 - A frame starts with a 32-bit unsigned length in network byte order (big-endian), counting bytes after the length field.

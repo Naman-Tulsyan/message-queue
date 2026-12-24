@@ -25,9 +25,11 @@ All ten CTest tests passed on macOS and in Linux Docker with GCC 12.2 (Debug
 and Release). A separate macOS check verified a 64 KiB raw echo round trip.
 Increment 4.3a added CREATE_TOPIC and GET_METADATA request and response codecs.
 Increment 4.3b added bounded PUBLISH request and response encoding and decoding.
-Increment 4.3c added FETCH requests and bounded record responses. All three
-protocol codec tests passed on macOS and all thirteen tests passed in Linux
-Docker (Debug and Release). Broker dispatch and client APIs remain pending.
+Increment 4.3c added FETCH requests and bounded record responses.
+Increment 4.4 connected all four operations to the broker over blocking TCP.
+All fourteen tests passed on macOS and in Linux Docker (Debug and Release),
+including a publish and fetch across two broker processes using the same
+data directory. Client APIs and stable key partitioning remain pending.
 Phases 5–8 have not started.
 
 Follow the dependencies below. Each phase is split into small, testable increments; do not implement a whole phase in one response unless the owner explicitly requests it. Start with a working storage engine, then broker core, then network. Every increment must compile/test before progressing.

@@ -3,10 +3,17 @@
 #include "broker/Topic.hpp"
 
 #include <mutex>
+#include <stdexcept>
 #include <unordered_map>
 
 namespace mq
 {
+    class TopicExists : public std::invalid_argument
+    {
+    public:
+        using std::invalid_argument::invalid_argument;
+    };
+
     class Broker
     {
     public:

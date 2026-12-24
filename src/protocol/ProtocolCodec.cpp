@@ -145,6 +145,14 @@ namespace mq
         }
     }
 
+    RequestHeader decodeRequestHeader(std::string_view body)
+    {
+        const auto op = takeOperation(body);
+        if (op < Operation::CreateTopic || op > Operation::Fetch)
+            throw std::invalid_argument("Unsupported operation");
+        return {op, take<std::uint32_t>(body)};
+    }
+
     std::string encodeRequest(const TopicRequest &request)
     {
         checkName(request.topic);

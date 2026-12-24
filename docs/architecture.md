@@ -88,7 +88,17 @@ GET_METADATA, PUBLISH and FETCH requests and responses to and from binary frame
 bodies independently of sockets and storage. PUBLISH and FETCH support
 bounded arrays on the wire. The broker API still appends or fetches one
 record per call. The echo demo still uses
-raw bytes. Broker dispatch and the non-blocking Reactor remain planned.
+raw bytes.
+
+## Blocking broker dispatch (Phase 4.4)
+
+In `--serve-once` mode the executable opens the broker before listening.
+It reads one frame, calls [dispatch](../src/broker/RequestDispatcher.cpp)
+and sends the response before reading again. The dispatcher works on frame
+bodies and has no socket state. It checks the common header, selects the
+operation codec, calls the broker and encodes a response with the same ID.
+The server handles one connection and runs disk I/O on the calling thread.
+The Reactor and worker pool below remain planned.
 
 ## Intended system overview
 
