@@ -153,6 +153,15 @@ namespace mq
         return {op, take<std::uint32_t>(body)};
     }
 
+    void validateResponseHeader(std::string_view body, RequestHeader expected)
+    {
+        const auto op = takeOperation(body);
+        const auto id = take<std::uint32_t>(body);
+        if (op != expected.operation || id != expected.request_id)
+            throw std::invalid_argument("Response does not match request");
+        checkStatus(static_cast<Status>(take<std::uint16_t>(body)), op);
+    }
+
     std::string encodeRequest(const TopicRequest &request)
     {
         checkName(request.topic);

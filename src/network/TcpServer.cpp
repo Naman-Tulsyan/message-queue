@@ -58,7 +58,16 @@ namespace mq
 
     TcpConnection::~TcpConnection()
     {
-        ::close(fd_);
+        close();
+    }
+
+    void TcpConnection::close() noexcept
+    {
+        if (fd_ != -1)
+        {
+            ::close(fd_);
+            fd_ = -1;
+        }
     }
 
     std::size_t TcpConnection::receive(std::span<char> buffer)

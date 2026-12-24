@@ -173,6 +173,35 @@ for plain-text netcat input. The broker supports topic creation, metadata
 lookup, one message per publish and at most one record per fetch. The group
 field is parsed but ownership and committed offsets are still pending.
 
+## Use the blocking C++ client
+
+Link the `tcp_client` CMake target. Pass the port printed by
+`broker --serve-once` to the client. Run both in the same loopback environment.
+This example looks up a topic on an existing broker.
+
+```cpp
+#include "clients/TcpClient.hpp"
+#include "protocol/ProtocolCodec.hpp"
+
+mq::TopicResponse lookupOrders(std::uint16_t port)
+{
+    mq::TcpClient client(port);
+    const auto query = mq::encodeRequest({mq::Operation::GetMetadata, 1, "orders", {}});
+    return mq::decodeResponse(client.request(query));
+}
+```
+
+Check the returned status before using the partition count. An absent topic
+returns `Status::UnknownTopic`. For multiple operations keep the same client
+alive as shown in the [broker integration test](tests/dispatch_test.cpp).
+To run that test and the [client failure tests](tests/tcp_client_test.cpp)
+from a configured macOS build, use the following commands.
+
+```sh
+cmake --build build/host --target tcp_client_test dispatch_test
+ctest --test-dir build/host -R '^(tcp_client_exchange|broker_tcp)$' --output-on-failure
+```
+
 ## Start here
 
 - [Requirements](docs/requirements.md)

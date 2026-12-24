@@ -36,6 +36,7 @@ namespace mq
     };
 
     RequestHeader decodeRequestHeader(std::string_view body);
+    void validateResponseHeader(std::string_view body, RequestHeader expected);
 
     struct TopicRequest
     {

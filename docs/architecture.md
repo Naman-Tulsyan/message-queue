@@ -100,6 +100,20 @@ operation codec, calls the broker and encodes a response with the same ID.
 The server handles one connection and runs disk I/O on the calling thread.
 The Reactor and worker pool below remain planned.
 
+## Blocking TCP client (Phase 4.5a)
+
+[TcpClient](../include/clients/TcpClient.hpp) owns one loopback connection.
+Call `request` serially with an encoded body. The default body limit is
+1 MiB in both directions. FrameIO sends and receives one frame. The client
+checks the response version, operation, request ID and status code. The
+caller uses the operation-specific decoder for the rest of the response.
+
+An oversized outgoing body or invalid request header fails before sending.
+A valid broker error reply leaves the connection usable. Once sending begins,
+an I/O failure, invalid frame or mismatched response header closes the socket.
+The caller must construct a new client. There is no automatic retry because
+a publish may already have succeeded. Calls block without a timeout.
+
 ## Intended system overview
 
 ```mermaid

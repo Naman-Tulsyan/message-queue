@@ -18,6 +18,8 @@ namespace mq
         void sendAll(std::string_view bytes);
 
     private:
+        friend class TcpClient;
+        void close() noexcept;
         friend class TcpServer; // TcpServer needs to construct TcpConnection objects.
         explicit TcpConnection(int fd) : fd_(fd) {} // private constructor, explicit to avoid implicit conversions from int to TcpConnection
         int fd_;
