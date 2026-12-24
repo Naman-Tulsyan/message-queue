@@ -133,18 +133,19 @@ ctest --test-dir build/host -R '^tcp_framing$' --output-on-failure
 
 The full Docker test command also runs this test.
 
-## Test topic and publish request and response bodies
+## Test topic, publish and fetch request and response bodies
 
 The [protocol codec test](tests/protocol_codec_test.cpp) checks the
 [wire format](docs/protocol.md#topic-request-and-response-bodies-phase-43a)
 for creating a topic and looking up its partition count. The
 [publish test](tests/publish_codec_test.cpp) checks binary messages, size
-limits and returned offsets. Run both without a listening server from a
+limits and returned offsets. The [fetch test](tests/fetch_codec_test.cpp)
+checks record batches, next offsets and empty responses. Run all three without a listening server from a
 configured macOS build.
 
 ```sh
-cmake --build build/host --target protocol_codec_test publish_codec_test
-ctest --test-dir build/host -R '^(protocol|publish)_codec$' --output-on-failure
+cmake --build build/host --target protocol_codec_test publish_codec_test fetch_codec_test
+ctest --test-dir build/host -R '^(protocol|publish|fetch)_codec$' --output-on-failure
 ```
 
 ## Start here

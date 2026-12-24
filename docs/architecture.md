@@ -81,12 +81,13 @@ receive to the remaining bytes of the current prefix or body. The next frame
 stays in the socket buffer until the next call. One writer must finish a
 frame before another writer uses the same connection.
 
-## Protocol codec (Phases 4.3a and 4.3b)
+## Protocol codec (Phase 4.3)
 
 [ProtocolCodec](../include/protocol/ProtocolCodec.hpp) converts CREATE_TOPIC,
-GET_METADATA and PUBLISH requests and responses to and from binary frame
-bodies independently of sockets and storage. PUBLISH can encode an array
-of messages. The broker API still appends one message per call. The echo demo still uses
+GET_METADATA, PUBLISH and FETCH requests and responses to and from binary frame
+bodies independently of sockets and storage. PUBLISH and FETCH support
+bounded arrays on the wire. The broker API still appends or fetches one
+record per call. The echo demo still uses
 raw bytes. Broker dispatch and the non-blocking Reactor remain planned.
 
 ## Intended system overview

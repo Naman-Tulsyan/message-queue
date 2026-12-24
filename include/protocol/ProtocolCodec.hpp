@@ -1,6 +1,6 @@
 #pragma once
 
-#include "protocol/Message.hpp"
+#include "protocol/Record.hpp"
 
 #include <cstdint>
 #include <optional>
@@ -14,7 +14,8 @@ namespace mq
     {
         CreateTopic = 1,
         GetMetadata = 2,
-        Publish = 3
+        Publish = 3,
+        Fetch = 4
     };
 
     enum class Status : std::uint16_t
@@ -24,7 +25,8 @@ namespace mq
         UnknownTopic = 2,
         TopicExists = 3,
         IoError = 4,
-        UnknownPartition = 5
+        UnknownPartition = 5,
+        OffsetOutOfRange = 6
     };
 
     struct TopicRequest
@@ -81,4 +83,33 @@ namespace mq
     PublishRequest decodePublishRequest(std::string_view body, PublishLimits limits);
     std::string encodePublishResponse(const PublishResponse &response);
     PublishResponse decodePublishResponse(std::string_view body);
+
+    struct FetchLimits
+    {
+        std::uint32_t max_records;
+        std::uint32_t max_bytes; // Combined encoded record bytes, excluding response overhead
+    };
+
+    struct FetchRequest
+    {
+        std::uint32_t request_id;
+        std::string group;
+        std::string topic;
+        std::uint32_t partition_id;
+        std::uint64_t start_offset;
+        FetchLimits limits;
+    };
+
+    struct FetchResponse
+    {
+        std::uint32_t request_id;
+        Status status;
+        std::vector<Record> records;
+        std::optional<std::uint64_t> next_offset; // Present on success, including empty batches
+    };
+
+    std::string encodeFetchRequest(const FetchRequest &request, FetchLimits allowed);
+    FetchRequest decodeFetchRequest(std::string_view body, FetchLimits allowed);
+    std::string encodeFetchResponse(const FetchResponse &response, FetchLimits limits);
+    FetchResponse decodeFetchResponse(std::string_view body, FetchLimits limits);
 }

@@ -70,6 +70,38 @@ UNKNOWN_TOPIC (2), IO_ERROR (4) and UNKNOWN_PARTITION (5) carry no offsets.
 The codec rejects reversed ranges. Matching the response ID and range to
 the original request belongs to the caller.
 
+### Fetch bodies (Phase 4.3c)
+
+FETCH uses opcode 4. Both directions start with version 1 (u8), opcode
+(u8) and request ID (u32). All integers are unsigned and big-endian.
+
+| Request field in order | Encoding |
+| --- | --- |
+| Consumer group | u32 length followed by 1–255 bytes, excluding NUL |
+| Topic | u32 length followed by a valid topic name |
+| Partition ID | u32 |
+| Start offset | u64 |
+| Maximum records | u32 |
+| Maximum record bytes in the batch | u32 |
+
+Both requested limits must be positive and within the supplied ceilings.
+For responses, pass the accepted request limits. A successful response
+includes status OK (u16, value 0), record count (u32), records in order,
+then the next fetch offset (u64). Each record has an offset (u64), a Unix
+timestamp in milliseconds (u64), then key and payload as u32-length-prefixed
+blobs. Thus each record consumes 24 bytes plus key and payload. There is
+no outer storage-record length on the wire. Reserve 20 additional bytes
+in the frame body for the response header, count and next offset.
+
+Offsets must be consecutive and end immediately before the next offset.
+At log end the responder returns zero records and repeats the requested
+start offset. The caller matches the start offset and ID to the request.
+The next fetch offset does not commit consumer progress.
+
+Error responses end after the u16 status. Allowed errors are INVALID_REQUEST
+(1), UNKNOWN_TOPIC (2), IO_ERROR (4), UNKNOWN_PARTITION (5) and
+OFFSET_OUT_OF_RANGE (6). Group ownership checks remain pending.
+
 ### General v1 contract and planned extensions
 
 - A frame starts with a 32-bit unsigned length in network byte order (big-endian), counting bytes after the length field.

@@ -36,8 +36,11 @@ namespace mq
 
         void checkStatus(Status status, Operation op)
         {
-            if (status > Status::UnknownPartition ||
-                (op == Operation::Publish ? status == Status::TopicExists : status == Status::UnknownPartition))
+            const bool data_operation = op == Operation::Publish || op == Operation::Fetch;
+            if (status > Status::OffsetOutOfRange ||
+                (status == Status::OffsetOutOfRange && op != Operation::Fetch) ||
+                (status == Status::UnknownPartition && !data_operation) ||
+                (status == Status::TopicExists && data_operation))
                 throw std::invalid_argument("Unknown response status");
         }
 
@@ -92,6 +95,35 @@ namespace mq
             if (key.size() > limits.max_message_bytes ||
                 payload.size() > limits.max_message_bytes - key.size())
                 throw std::length_error("Message exceeds byte limit");
+        }
+
+        // Offset, timestamp and two blob lengths. The response also has an
+        // 8-byte header, a 4-byte count and an 8-byte next offset.
+        constexpr std::uint32_t record_overhead = 24;
+        constexpr std::uint32_t response_overhead = 20;
+
+        void checkFetchLimits(FetchLimits requested, FetchLimits allowed = {UINT32_MAX, UINT32_MAX})
+        {
+            if (requested.max_records == 0 || requested.max_records > allowed.max_records ||
+                requested.max_bytes == 0 || requested.max_bytes > allowed.max_bytes ||
+                requested.max_bytes > UINT32_MAX - response_overhead)
+                throw std::invalid_argument("Invalid fetch limits");
+        }
+
+        void checkGroup(std::string_view group)
+        {
+            if (group.empty() || group.size() > 255 || group.find('\0') != group.npos)
+                throw std::invalid_argument("Invalid consumer group");
+        }
+
+        void checkOffsets(const std::vector<Record> &records, std::uint64_t next)
+        {
+            if (next < records.size())
+                throw std::invalid_argument("Invalid next fetch offset");
+            auto expected = next - records.size();
+            for (const auto &record : records)
+                if (record.offset != expected++)
+                    throw std::invalid_argument("Nonconsecutive fetch offsets");
         }
 
         void appendCount(std::string &out, bool required, std::optional<std::uint32_t> count)
@@ -244,5 +276,109 @@ namespace mq
         if (!body.empty())
             throw std::invalid_argument("Trailing publish response data");
         return {id, status, offsets};
+    }
+
+    std::string encodeFetchRequest(const FetchRequest &request, FetchLimits allowed)
+    {
+        checkGroup(request.group);
+        checkName(request.topic);
+        checkFetchLimits(request.limits, allowed);
+        auto out = header(Operation::Fetch, request.request_id);
+        appendBlob(out, request.group);
+        appendBlob(out, request.topic);
+        append(out, request.partition_id);
+        append(out, request.start_offset);
+        append(out, request.limits.max_records);
+        append(out, request.limits.max_bytes);
+        return out;
+    }
+
+    FetchRequest decodeFetchRequest(std::string_view body, FetchLimits allowed)
+    {
+        if (takeOperation(body) != Operation::Fetch)
+            throw std::invalid_argument("Expected FETCH");
+        const auto id = take<std::uint32_t>(body);
+        const auto group = takeBlob(body);
+        const auto topic = takeBlob(body);
+        checkGroup(group);
+        checkName(topic);
+        const auto partition = take<std::uint32_t>(body);
+        const auto start = take<std::uint64_t>(body);
+        const FetchLimits limits{take<std::uint32_t>(body), take<std::uint32_t>(body)};
+        checkFetchLimits(limits, allowed);
+        if (!body.empty())
+            throw std::invalid_argument("Trailing fetch request data");
+        return {id, std::string(group), std::string(topic), partition, start, limits};
+    }
+
+    std::string encodeFetchResponse(const FetchResponse &response, FetchLimits limits)
+    {
+        checkStatus(response.status, Operation::Fetch);
+        auto out = header(Operation::Fetch, response.request_id);
+        append(out, static_cast<std::uint16_t>(response.status));
+        if (response.status != Status::Ok)
+        {
+            if (!response.records.empty() || response.next_offset)
+                throw std::invalid_argument("Unexpected data on fetch error");
+            return out;
+        }
+
+        checkFetchLimits(limits);
+        if (!response.next_offset || response.records.size() > limits.max_records)
+            throw std::invalid_argument("Invalid fetch response");
+        checkOffsets(response.records, *response.next_offset);
+        append(out, static_cast<std::uint32_t>(response.records.size()));
+        std::size_t remaining = limits.max_bytes;
+        for (const auto &record : response.records)
+        {
+            const auto &[key, payload] = record.message;
+            if (remaining < record_overhead || key.size() > remaining - record_overhead ||
+                payload.size() > remaining - record_overhead - key.size())
+                throw std::length_error("Fetch response exceeds byte limit");
+            remaining -= record_overhead + key.size() + payload.size();
+            append(out, record.offset);
+            append(out, record.timestamp_ms);
+            appendBlob(out, key);
+            appendBlob(out, payload);
+        }
+        append(out, *response.next_offset);
+        return out;
+    }
+
+    FetchResponse decodeFetchResponse(std::string_view body, FetchLimits limits)
+    {
+        if (takeOperation(body) != Operation::Fetch)
+            throw std::invalid_argument("Expected FETCH");
+        const auto id = take<std::uint32_t>(body);
+        const auto status = static_cast<Status>(take<std::uint16_t>(body));
+        checkStatus(status, Operation::Fetch);
+        FetchResponse response{id, status, {}, {}};
+        if (status == Status::Ok)
+        {
+            checkFetchLimits(limits);
+            const auto count = take<std::uint32_t>(body);
+            if (body.size() < 8)
+                throw std::invalid_argument("Missing next offset");
+            const auto record_bytes = body.size() - 8;
+            if (record_bytes > limits.max_bytes)
+                throw std::length_error("Fetch response exceeds byte limit");
+            if (count > limits.max_records || count > record_bytes / record_overhead)
+                throw std::invalid_argument("Invalid fetch record count");
+
+            response.records.reserve(count);
+            for (std::uint32_t i = 0; i < count; ++i)
+            {
+                const auto offset = take<std::uint64_t>(body);
+                const auto timestamp = take<std::uint64_t>(body);
+                const auto key = takeBlob(body);
+                const auto payload = takeBlob(body);
+                response.records.push_back({offset, timestamp, {std::string(key), std::string(payload)}});
+            }
+            response.next_offset = take<std::uint64_t>(body);
+            checkOffsets(response.records, *response.next_offset);
+        }
+        if (!body.empty())
+            throw std::invalid_argument("Trailing fetch response data");
+        return response;
     }
 }
