@@ -127,6 +127,22 @@ and requires identical first and last offsets for a single message. Broker
 errors carry a status and no offset. A missing or malformed acknowledgment
 leaves the publish outcome uncertain, so the producer does not retry.
 
+## Consumer read position (Phase 4.5c)
+
+[Consumer](../include/clients/Consumer.hpp) borrows a TcpClient and keeps a
+local next fetch offset for one group, topic and partition. The starting
+offset defaults to zero. Calls sharing a connection must be serialized.
+`fetch()` requests one record and reserves 20 bytes of the client's frame
+limit for the response header, count and next offset. `fetch(FetchLimits)`
+accepts tighter byte budgets and explicit record counts. The blocking broker
+currently returns at most one record per request.
+
+The codec checks continuity within the batch. Consumer verifies that the
+first record matches the requested offset, or that an empty response repeats
+that offset. Only a validated success updates the local position. A broker
+error, malformed reply or transport failure leaves it unchanged. Fetching
+does not acknowledge processing. Group claims and commits remain in Phase 6.
+
 ## Intended system overview
 
 ```mermaid

@@ -1,4 +1,5 @@
 #include "TestSupport.hpp"
+#include "clients/Consumer.hpp"
 #include "clients/Producer.hpp"
 #include "protocol/ProtocolCodec.hpp"
 
@@ -53,7 +54,6 @@ int main(int argc, char **argv)
     assert(argc == 2);
     TestDirectory temp;
     const mq::PublishLimits publish_limits{1024, 2, 128};
-    const mq::FetchLimits fetch_limits{10, 512};
     const mq::Message message{"k", "a\0b"s};
 
     session(argv[1], temp.path, [&](mq::TcpClient &client) {
@@ -96,18 +96,25 @@ int main(int argc, char **argv)
         const auto query = mq::encodeRequest({Operation::GetMetadata, 7, "orders", {}});
         const auto metadata = mq::decodeResponse(client.request(query));
         assert(metadata.request_id == 7 && metadata.partition_count == 2);
-        auto fetch = [&](std::uint64_t offset, mq::FetchLimits limits) {
-            const auto body = mq::encodeFetchRequest({8, "g", "orders", 1, offset, limits}, fetch_limits);
-            return mq::decodeFetchResponse(client.request(body), limits);
-        };
-        const auto small = fetch(0, {1, 24});
-        assert(small.status == Status::InvalidRequest);
-        const auto record = fetch(0, fetch_limits);
-        assert(record.request_id == 8 && record.next_offset == 1 && record.records.size() == 1);
+        mq::Consumer consumer(client, "g", "orders", 1);
+        const auto small = consumer.fetch({1, 24});
+        assert(small.status == Status::InvalidRequest && consumer.nextOffset() == 0);
+        const auto record = consumer.fetch();
+        assert(record.next_offset == 1 && record.records.size() == 1);
         assert(record.records.front().message.payload == message.payload);
-        const auto end = fetch(1, fetch_limits);
+        const auto end = consumer.fetch();
         assert(end.records.empty() && end.next_offset == 1);
-        const auto beyond = fetch(2, fetch_limits);
-        assert(beyond.status == Status::OffsetOutOfRange);
+
+        mq::Consumer replay(client, "other", "orders", 1);
+        const auto again = replay.fetch();
+        assert(again.records.size() == 1 && again.records.front().offset == 0);
+        mq::Consumer other(client, "g", "orders", 0, 1);
+        const auto next = other.fetch();
+        assert(next.records.size() == 1 && next.records.front().offset == 1);
+        assert(other.nextOffset() == 2 && consumer.nextOffset() == 1);
+
+        mq::Consumer ahead(client, "g", "orders", 1, 2);
+        const auto beyond = ahead.fetch();
+        assert(beyond.status == Status::OffsetOutOfRange && ahead.nextOffset() == 2);
     });
 }

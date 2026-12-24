@@ -232,6 +232,48 @@ cmake --build build/host --target producer_test dispatch_test
 ctest --test-dir build/host -R '^(producer_publish|broker_tcp)$' --output-on-failure
 ```
 
+## Fetch through the C++ Consumer
+
+Link the `consumer` target. Keep one consumer alive for each partition you
+want to follow. This example starts at offset zero on partition 1 of
+`orders` and prints up to ten records.
+
+```cpp
+#include "clients/Consumer.hpp"
+#include <iostream>
+
+void readOrders(mq::TcpClient &client)
+{
+    mq::Consumer consumer(client, "analytics", "orders", 1);
+    for (int i = 0; i < 10; ++i)
+    {
+        const auto result = consumer.fetch();
+        if (result.status != mq::Status::Ok)
+        {
+            std::cerr << "Fetch failed with status " << static_cast<int>(result.status) << '\n';
+            return;
+        }
+        if (result.records.empty())
+            break;
+        std::cout << result.records.front().message.payload << '\n';
+    }
+}
+```
+
+An empty success means the consumer has reached the current end. Poll again
+later to see new records. `nextOffset()` tracks the next **fetch** in memory
+and advances before your application processes the result. To replay, pass
+the desired starting offset as the fifth constructor argument. Group names
+travel with requests. The broker does not yet enforce ownership or persist
+consumer progress.
+
+Run the consumer and broker integration tests from a configured macOS build.
+
+```sh
+cmake --build build/host --target consumer_test dispatch_test
+ctest --test-dir build/host -R '^(consumer_fetch|broker_tcp)$' --output-on-failure
+```
+
 ## Start here
 
 - [Requirements](docs/requirements.md)

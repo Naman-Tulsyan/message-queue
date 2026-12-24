@@ -1,0 +1,43 @@
+#include "clients/Consumer.hpp"
+
+#include <stdexcept>
+#include <utility>
+
+namespace mq
+{
+    Consumer::Consumer(TcpClient &client, std::string group, std::string topic,
+                       std::uint32_t partition_id, std::uint64_t start_offset)
+        : client_(client),
+          request_{1, std::move(group), std::move(topic), partition_id, start_offset, {}}
+    {
+        // Leave room for the response header, record count and next offset.
+        constexpr std::uint32_t overhead = 20;
+        if (client.maxBodyBytes() <= overhead)
+            throw std::invalid_argument("Client frame limit too small for FETCH");
+        allowed_ = {UINT32_MAX, client.maxBodyBytes() - overhead};
+    }
+
+    FetchResponse Consumer::fetch()
+    {
+        return fetch({1, allowed_.max_bytes});
+    }
+
+    FetchResponse Consumer::fetch(FetchLimits limits)
+    {
+        request_.limits = limits;
+        const auto body = encodeFetchRequest(request_, allowed_);
+        ++request_.request_id;
+        auto response = decodeFetchResponse(client_.request(body), limits);
+        if (response.status != Status::Ok)
+            return response;
+
+        // The codec checks internal continuity. Also verify where this batch began.
+        const auto start = response.records.empty() ? *response.next_offset
+                                                    : response.records.front().offset;
+        if (start != request_.start_offset)
+            throw std::runtime_error("FETCH response does not match requested offset");
+
+        request_.start_offset = *response.next_offset;
+        return response;
+    }
+}
