@@ -45,6 +45,31 @@ the outstanding request.
 Malformed bodies, unsupported codes and extra bytes raise
 `std::invalid_argument`. The codec performs no network or broker operations.
 
+### Publish bodies (Phase 4.3b)
+
+PUBLISH uses opcode 3. Both directions start with version 1 (u8), opcode
+(u8) and request ID (u32). All integers use big-endian byte order.
+
+| Request field | Encoding |
+| --- | --- |
+| Topic | u32 name length followed by name bytes, with the same rules as CREATE_TOPIC |
+| Partition ID | u32 |
+| Message count | u32, at least one |
+| Each message in order | u32 key length, key bytes, u32 payload length, payload bytes |
+
+Keys and payloads can be empty and can contain arbitrary bytes. Pass
+`PublishLimits` to both request functions. The body limit includes the common
+header and excludes the outer frame length. The message limit counts the
+combined key and payload bytes, excluding both lengths. The count limit
+bounds how many messages the decoder may allocate. The storage record adds
+28 bytes to each message, so account for that when choosing limits.
+
+Responses add a u16 status. OK (0) requires two inclusive u64 offsets,
+first then last. A single message has equal offsets. INVALID_REQUEST (1),
+UNKNOWN_TOPIC (2), IO_ERROR (4) and UNKNOWN_PARTITION (5) carry no offsets.
+The codec rejects reversed ranges. Matching the response ID and range to
+the original request belongs to the caller.
+
 ### General v1 contract and planned extensions
 
 - A frame starts with a 32-bit unsigned length in network byte order (big-endian), counting bytes after the length field.

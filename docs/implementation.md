@@ -24,8 +24,9 @@ single-client echo demo. Increment 4.2 added bounded length-prefixed frame I/O.
 All ten CTest tests passed on macOS and in Linux Docker with GCC 12.2 (Debug
 and Release). A separate macOS check verified a 64 KiB raw echo round trip.
 Increment 4.3a added CREATE_TOPIC and GET_METADATA request and response codecs.
-The codec test passed on macOS and all eleven tests passed in Linux Docker
-(Debug and Release). Publish and fetch codecs, broker dispatch and client APIs remain pending.
+Increment 4.3b added bounded PUBLISH request and response encoding and decoding.
+Both protocol codec tests passed on macOS and all twelve tests passed in Linux
+Docker (Debug and Release). The fetch codec, broker dispatch and client APIs remain pending.
 Phases 5–8 have not started.
 
 Follow the dependencies below. Each phase is split into small, testable increments; do not implement a whole phase in one response unless the owner explicitly requests it. Start with a working storage engine, then broker core, then network. Every increment must compile/test before progressing.
