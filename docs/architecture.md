@@ -220,7 +220,7 @@ The try operations retry interrupted calls and translate `EAGAIN` or
 or vice versa raises `std::logic_error`. The descriptor from `nativeHandle()`
 is borrowed. Only the owning object closes it.
 
-The future Reactor must retain incomplete frames and unsent bytes between
+The Reactor retains incomplete frames and unsent bytes between
 readiness events. After a short write it advances by the returned byte count.
 On would-block it waits for readiness before trying again.
 
@@ -228,8 +228,8 @@ On would-block it waits for readiness before trying again.
 
 [Epoll](../include/network/Epoll.hpp) owns an epoll descriptor and borrows
 the sockets passed to `add`, `modify` and `remove`. Each registration carries
-a caller-supplied 64-bit ID in `event.data.u64`. The future Reactor will
-assign stable IDs so that reuse of a file descriptor cannot redirect old
+a caller-supplied 64-bit ID in `event.data.u64`. The Reactor assigns
+stable IDs so that reuse of a file descriptor cannot redirect old
 work to a new connection.
 
 The test uses level-triggered readiness. Unread bytes keep generating
@@ -258,7 +258,24 @@ directions. Blocking and non-blocking I/O share the same frame length checks.
    If it would block, resume on write readiness from the first unsent byte.
    Once the entire frame is sent, the connection returns to `Reading`.
 
-The event loop and broker integration are still pending.
+## Linux Reactor loop (Phase 5.4c)
+
+[EventLoop](../include/network/EventLoop.hpp) owns the listener, epoll
+descriptor and live connections. Call `runOnce(timeout_ms)` repeatedly on
+one thread. Each call processes one readiness batch and returns complete
+request bodies paired with their connection IDs. An empty result can mean
+the loop accepted a client, made partial progress or timed out.
+
+The listener uses ID zero. Each batch accepts at most one client so that
+existing clients get a turn even during a burst of new connections.
+Level-triggered epoll reports the listener again while more clients wait.
+
+After a complete request, the loop pauses reads on that socket. Call
+`queueResponse(id, body)` on the same thread to enable write notifications.
+Once the reply is sent, the loop switches back to read notifications.
+Malformed frames and socket errors remove only the affected client.
+A response for a removed ID returns false. The test supplies replies
+directly while worker dispatch and broker integration remain pending.
 
 ## Intended system overview
 

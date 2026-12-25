@@ -361,6 +361,23 @@ It splits a request across reads, sends back-to-back frames and checks
 that a slow reader receives every byte of a 1 MiB reply after a partial write.
 It creates both ends of the connection automatically.
 
+## Test the Linux Reactor loop
+
+Run this from the project root using the same Docker image.
+
+```sh
+docker run --rm --network none -v "$PWD:/workspace:ro" message-queue-dev sh -ec '
+  cmake -S . -B /tmp/build
+  cmake --build /tmp/build --target event_loop_test
+  ctest --test-dir /tmp/build -R "^event_loop_clients$" --output-on-failure
+'
+```
+
+The [test](tests/event_loop_test.cpp) holds one request halfway through
+its body while another client receives a reply. It also checks that a
+late reply cannot reach a replacement connection. The test drives the
+loop directly and needs no separate broker process.
+
 ## Start here
 
 - [Requirements](docs/requirements.md)
