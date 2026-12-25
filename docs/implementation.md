@@ -42,8 +42,14 @@ with blocking and try operations, shutdown and draining. Increment 5.2 added
 a fixed worker pool using that queue. Increment 5.3 added opt-in non-blocking
 accept, receive and send operations. All 21 tests passed on macOS and in Linux
 Docker (Debug and Release). The non-blocking socket test passed 20 consecutive
-runs in each configuration. The broker executable still uses blocking sockets
-and runs without the pool. Phases 6–8 have not started.
+runs in each configuration.
+
+Increment 5.4a added Linux epoll readiness registration and waiting. All
+22 Linux tests passed in Docker Debug and Release, including 20 additional
+consecutive epoll test runs per build. All 21 portable tests passed on macOS.
+The broker executable still uses blocking sockets and runs without the pool.
+Connection management and Reactor integration remain pending. Phases 6–8
+have not started.
 
 Follow the dependencies below. Each phase is split into small, testable increments; do not implement a whole phase in one response unless the owner explicitly requests it. Start with a working storage engine, then broker core, then network. Every increment must compile/test before progressing.
 

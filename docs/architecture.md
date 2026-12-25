@@ -224,6 +224,26 @@ The future Reactor must retain incomplete frames and unsent bytes between
 readiness events. After a short write it advances by the returned byte count.
 On would-block it waits for readiness before trying again.
 
+## Linux readiness notifications (Phase 5.4a)
+
+[Epoll](../include/network/Epoll.hpp) owns an epoll descriptor and borrows
+the sockets passed to `add`, `modify` and `remove`. Each registration carries
+a caller-supplied 64-bit ID in `event.data.u64`. The future Reactor will
+assign stable IDs so that reuse of a file descriptor cannot redirect old
+work to a new connection.
+
+The test uses level-triggered readiness. Unread bytes keep generating
+`EPOLLIN`. Enable `EPOLLOUT` only while waiting to send, since a writable
+socket can otherwise keep the loop awake. `EPOLLRDHUP` indicates that the
+peer closed its write side. Drain remaining bytes before treating a zero
+read as EOF. Handle `EPOLLERR` and `EPOLLHUP` even when not requested.
+
+`wait(timeout_ms)` returns up to 64 events in a borrowed span valid until
+the next wait or destruction. This batch size does not limit the number of
+registered sockets. A timeout of zero polls once and the default of -1
+waits indefinitely. Interrupted finite waits use the remaining time.
+Connection tracking, frame buffering and broker integration are pending.
+
 ## Intended system overview
 
 ```mermaid

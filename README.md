@@ -328,6 +328,24 @@ ctest --test-dir build/host -R '^nonblocking_socket$' --output-on-failure
 
 The new socket mode is opt-in. Both executable modes still use blocking I/O.
 
+## Test Linux epoll readiness
+
+On macOS, use the Docker image from the build instructions. The native
+macOS build skips the Linux-only epoll target. Run this from the project root.
+
+```sh
+docker run --rm --network none -v "$PWD:/workspace:ro" message-queue-dev sh -ec '
+  cmake -S . -B /tmp/build
+  cmake --build /tmp/build --target epoll_test
+  ctest --test-dir /tmp/build -R "^epoll_readiness$" --output-on-failure
+'
+```
+
+The [test](tests/epoll_test.cpp) opens two loopback connections inside
+the container. It leaves one idle and checks read, write and half-close
+notifications for the other. No separate client or published port is needed.
+The broker executable still runs in blocking mode.
+
 ## Start here
 
 - [Requirements](docs/requirements.md)
