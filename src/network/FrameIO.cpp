@@ -35,18 +35,31 @@ namespace mq
         }
     }
 
+    FrameHeader encodeFrameHeader(std::size_t size, std::uint32_t max_body_bytes)
+    {
+        checkSize(size, max_body_bytes);
+        const auto network_size = htonl(static_cast<std::uint32_t>(size));
+        FrameHeader header{};
+        std::memcpy(header.data(), &network_size, sizeof(network_size));
+        return header;
+    }
+
+    std::uint32_t decodeFrameHeader(const FrameHeader &header, std::uint32_t max_body_bytes)
+    {
+        std::uint32_t network_size;
+        std::memcpy(&network_size, header.data(), sizeof(network_size));
+        const auto size = ntohl(network_size);
+        checkSize(size, max_body_bytes);
+        return size;
+    }
+
     std::optional<std::string> receiveFrame(TcpConnection &connection, std::uint32_t max_body_bytes)
     {
-        char header[sizeof(std::uint32_t)];
+        FrameHeader header{};
         if (!receiveExact(connection, header))
             return std::nullopt;
 
-        std::uint32_t network_size;
-        std::memcpy(&network_size, header, sizeof(network_size));
-        const auto size = ntohl(network_size);
-        checkSize(size, max_body_bytes);
-
-        std::string body(size, '\0');
+        std::string body(decodeFrameHeader(header, max_body_bytes), '\0');
         if (!receiveExact(connection, body))
             throw std::runtime_error("Missing frame body");
         return body;
@@ -54,9 +67,8 @@ namespace mq
 
     void sendFrame(TcpConnection &connection, std::string_view body, std::uint32_t max_body_bytes)
     {
-        checkSize(body.size(), max_body_bytes);
-        const auto network_size = htonl(static_cast<std::uint32_t>(body.size()));
-        connection.sendAll({reinterpret_cast<const char *>(&network_size), sizeof(network_size)});
+        const auto header = encodeFrameHeader(body.size(), max_body_bytes);
+        connection.sendAll({header.data(), header.size()});
         connection.sendAll(body);
     }
 }

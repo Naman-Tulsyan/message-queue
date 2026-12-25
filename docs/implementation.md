@@ -47,9 +47,13 @@ runs in each configuration.
 Increment 5.4a added Linux epoll readiness registration and waiting. All
 22 Linux tests passed in Docker Debug and Release, including 20 additional
 consecutive epoll test runs per build. All 21 portable tests passed on macOS.
-The broker executable still uses blocking sockets and runs without the pool.
-Connection management and Reactor integration remain pending. Phases 6–8
-have not started.
+
+Increment 5.4b added per-connection state for partial frame reads and writes
+with one request in flight per socket. All 22 macOS tests and all 23 Linux
+Docker tests (Debug and Release) passed. The connection test also passed
+10 consecutive runs in each configuration. The broker executable still uses
+blocking sockets. The Reactor loop and worker integration remain pending.
+Phases 6–8 have not started.
 
 Follow the dependencies below. Each phase is split into small, testable increments; do not implement a whole phase in one response unless the owner explicitly requests it. Start with a working storage engine, then broker core, then network. Every increment must compile/test before progressing.
 

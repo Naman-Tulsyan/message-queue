@@ -62,7 +62,7 @@ target_link_libraries(broker_recovery_test PRIVATE broker_core)
 set_target_properties(broker_recovery_test PROPERTIES CXX_EXTENSIONS OFF)
 add_test(NAME broker_recovery COMMAND broker_recovery_test)
 
-add_library(tcp_server src/network/TcpServer.cpp src/network/FrameIO.cpp)
+add_library(tcp_server src/network/TcpServer.cpp src/network/FrameIO.cpp src/network/Connection.cpp)
 target_include_directories(tcp_server PUBLIC include)
 target_compile_features(tcp_server PUBLIC cxx_std_20)
 target_link_libraries(broker PRIVATE tcp_server)
@@ -91,6 +91,12 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_test(NAME epoll_readiness COMMAND epoll_test)
     set_tests_properties(epoll_readiness PROPERTIES TIMEOUT 10)
 endif()
+
+add_executable(connection_test tests/connection_test.cpp)
+target_link_libraries(connection_test PRIVATE tcp_server Threads::Threads)
+set_target_properties(connection_test PROPERTIES CXX_EXTENSIONS OFF)
+add_test(NAME connection_state COMMAND connection_test)
+set_tests_properties(connection_state PROPERTIES TIMEOUT 15)
 
 add_executable(frame_io_test tests/frame_io_test.cpp)
 target_link_libraries(frame_io_test PRIVATE tcp_server Threads::Threads)
@@ -185,6 +191,6 @@ set_tests_properties(thread_pool PROPERTIES TIMEOUT 10)
 # Keep assert checks active even when Release builds define NDEBUG.
 foreach(test_target IN ITEMS record_test record_codec_test append_log_test partition_test topic_test broker_test broker_recovery_test tcp_server_test frame_io_test
                              protocol_codec_test publish_codec_test fetch_codec_test dispatch_test tcp_client_test producer_test consumer_test partition_routing_test
-                             blocking_queue_test thread_pool_test nonblocking_socket_test)
+                             blocking_queue_test thread_pool_test nonblocking_socket_test connection_test)
     target_compile_options(${test_target} PRIVATE -UNDEBUG)
 endforeach()

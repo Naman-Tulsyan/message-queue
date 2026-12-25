@@ -242,7 +242,23 @@ read as EOF. Handle `EPOLLERR` and `EPOLLHUP` even when not requested.
 the next wait or destruction. This batch size does not limit the number of
 registered sockets. A timeout of zero polls once and the default of -1
 waits indefinitely. Interrupted finite waits use the remaining time.
-Connection tracking, frame buffering and broker integration are pending.
+
+## Per-connection frame I/O (Phase 5.4b)
+
+`Connection` owns a non-blocking `TcpConnection` and carries a caller-assigned
+64-bit ID. It reuses one bounded body buffer and a four-byte header for both
+directions. Blocking and non-blocking I/O share the same frame length checks.
+
+1. In `Reading`, call `readRequest()` on read readiness. It saves partial
+   header and body progress when the socket would block. EOF between frames
+   sets `PeerClosed`. Discard the connection on a malformed or truncated frame.
+2. A complete request moves out of the buffer and sets `AwaitingResponse`.
+   Later requests stay in the kernel receive buffer until the reply is sent.
+3. `queueResponse()` sets `Writing`. Call `flushResponse()` to send the reply.
+   If it would block, resume on write readiness from the first unsent byte.
+   Once the entire frame is sent, the connection returns to `Reading`.
+
+The event loop and broker integration are still pending.
 
 ## Intended system overview
 

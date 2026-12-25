@@ -346,6 +346,21 @@ the container. It leaves one idle and checks read, write and half-close
 notifications for the other. No separate client or published port is needed.
 The broker executable still runs in blocking mode.
 
+## Test non-blocking connection state
+
+From the project root on macOS, run the loopback test with a configured host build.
+
+```sh
+cmake -S . -B build/host
+cmake --build build/host --target connection_test
+ctest --test-dir build/host -R '^connection_state$' --repeat until-fail:10 --output-on-failure
+```
+
+The full Docker suite also runs [this test](tests/connection_test.cpp).
+It splits a request across reads, sends back-to-back frames and checks
+that a slow reader receives every byte of a 1 MiB reply after a partial write.
+It creates both ends of the connection automatically.
+
 ## Start here
 
 - [Requirements](docs/requirements.md)
