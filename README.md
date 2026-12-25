@@ -315,6 +315,19 @@ cmake --build build/host --target thread_pool_test
 ctest --test-dir build/host -R '^thread_pool$' --repeat until-fail:20 --output-on-failure
 ```
 
+## Test non-blocking sockets
+
+The [loopback test](tests/nonblocking_socket_test.cpp) checks idle sockets,
+partial transfers, EOF and resuming a send after a slow reader drains data.
+Run it from a configured macOS build or use the full Docker suite above.
+
+```sh
+cmake --build build/host --target nonblocking_socket_test
+ctest --test-dir build/host -R '^nonblocking_socket$' --output-on-failure
+```
+
+The new socket mode is opt-in. Both executable modes still use blocking I/O.
+
 ## Start here
 
 - [Requirements](docs/requirements.md)

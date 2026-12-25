@@ -200,6 +200,30 @@ A worker calling shutdown on its own pool gets a logic error. Tasks must
 eventually return because shutdown waits for them and does not cancel them.
 Keep captured objects alive until their tasks finish.
 
+## Non-blocking sockets (Phase 5.3)
+
+`TcpServer(0, SocketMode::NonBlocking)` binds a loopback listener on an
+OS-selected port. The implementation uses `fcntl` to preserve existing
+flags and set `O_NONBLOCK` on both the listener and each accepted socket.
+On Linux, accepted sockets do not inherit that flag. The default mode stays
+blocking for existing clients, FrameIO and the broker executable.
+
+| Operation | Progress | Would block |
+| --- | --- | --- |
+| `tryAccept()` | A move-only TcpConnection owning the accepted socket | Empty optional |
+| `tryReceive(buffer)` | Byte count, with zero indicating EOF | Empty optional |
+| `trySend(bytes)` | Number of bytes accepted by the kernel | Empty optional |
+
+The try operations retry interrupted calls and translate `EAGAIN` or
+`EWOULDBLOCK` into an empty optional. Other socket failures raise
+`std::system_error`. Calling a blocking operation on a non-blocking socket
+or vice versa raises `std::logic_error`. The descriptor from `nativeHandle()`
+is borrowed. Only the owning object closes it.
+
+The future Reactor must retain incomplete frames and unsent bytes between
+readiness events. After a short write it advances by the returned byte count.
+On would-block it waits for readiness before trying again.
+
 ## Intended system overview
 
 ```mermaid

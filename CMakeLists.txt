@@ -73,6 +73,12 @@ set_target_properties(tcp_server tcp_server_test PROPERTIES CXX_EXTENSIONS OFF)
 add_test(NAME tcp_loopback COMMAND tcp_server_test)
 set_tests_properties(tcp_loopback PROPERTIES TIMEOUT 10)
 
+add_executable(nonblocking_socket_test tests/nonblocking_socket_test.cpp)
+target_link_libraries(nonblocking_socket_test PRIVATE tcp_server)
+set_target_properties(nonblocking_socket_test PROPERTIES CXX_EXTENSIONS OFF)
+add_test(NAME nonblocking_socket COMMAND nonblocking_socket_test)
+set_tests_properties(nonblocking_socket PROPERTIES TIMEOUT 10)
+
 add_executable(frame_io_test tests/frame_io_test.cpp)
 target_link_libraries(frame_io_test PRIVATE tcp_server Threads::Threads)
 set_target_properties(frame_io_test PROPERTIES CXX_EXTENSIONS OFF)
@@ -166,6 +172,6 @@ set_tests_properties(thread_pool PROPERTIES TIMEOUT 10)
 # Keep assert checks active even when Release builds define NDEBUG.
 foreach(test_target IN ITEMS record_test record_codec_test append_log_test partition_test topic_test broker_test broker_recovery_test tcp_server_test frame_io_test
                              protocol_codec_test publish_codec_test fetch_codec_test dispatch_test tcp_client_test producer_test consumer_test partition_routing_test
-                             blocking_queue_test thread_pool_test)
+                             blocking_queue_test thread_pool_test nonblocking_socket_test)
     target_compile_options(${test_target} PRIVATE -UNDEBUG)
 endforeach()
