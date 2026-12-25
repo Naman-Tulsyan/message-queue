@@ -286,6 +286,20 @@ cmake --build build/host --target consumer_test dispatch_test
 ctest --test-dir build/host -R '^(consumer_fetch|broker_tcp)$' --output-on-failure
 ```
 
+## Test the bounded queue
+
+The [queue test](tests/blocking_queue_test.cpp) covers capacity, FIFO order,
+move-only items, concurrent delivery and shutdown. Run it repeatedly from
+a configured macOS build to exercise different thread schedules.
+
+```sh
+cmake --build build/host --target blocking_queue_test
+ctest --test-dir build/host -R '^blocking_queue$' --repeat until-fail:20 --output-on-failure
+```
+
+The full Docker suite also runs this test. The queue is a standalone component
+until the worker pool and Reactor are connected.
+
 ## Start here
 
 - [Requirements](docs/requirements.md)

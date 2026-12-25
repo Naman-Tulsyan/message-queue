@@ -155,6 +155,31 @@ that offset. Only a validated success updates the local position. A broker
 error, malformed reply or transport failure leaves it unchanged. Fetching
 does not acknowledge processing. Group claims and commits remain in Phase 6.
 
+## Bounded queue (Phase 5.1)
+
+[BlockingQueue<T>](../include/concurrency/BlockingQueue.hpp) holds a fixed
+positive number of items in FIFO order. The capacity counts items, so frame
+and message byte limits still matter. The queue is tested in isolation.
+The blocking TCP server does not use it yet.
+
+| Operation | Open queue | After shutdown |
+| --- | --- | --- |
+| `tryPush` | Returns Accepted or Full immediately after acquiring the mutex | Closed |
+| `push` | Waits for space and returns Accepted | Closed |
+| `tryPop` | Removes the oldest item or returns an empty optional | Drains remaining items, then returns empty |
+| `pop` | Waits for an item and removes it | Drains remaining items, then returns empty |
+
+A single mutex protects the queue and closed flag. Waiting releases the mutex
+and rechecks the predicate after reacquiring it. Each successful push wakes
+one reader and each pop wakes one writer. The try operations can briefly wait
+for the mutex but never wait for data or space. The future Reactor can use
+them to handle overload without waiting for worker progress.
+
+Rejected pushes leave the supplied object untouched. Items must have a
+nonthrowing move constructor so a pop can safely transfer ownership.
+Shutdown is idempotent and wakes both sets of waiters. The owner must call
+`shutdown()`, join all threads using the queue, then destroy it.
+
 ## Intended system overview
 
 ```mermaid

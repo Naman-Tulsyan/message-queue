@@ -143,8 +143,20 @@ set_target_properties(request_dispatcher dispatch_test PROPERTIES CXX_EXTENSIONS
 add_test(NAME broker_tcp COMMAND dispatch_test $<TARGET_FILE:broker>)
 set_tests_properties(broker_tcp PROPERTIES TIMEOUT 15)
 
+add_library(blocking_queue INTERFACE)
+target_include_directories(blocking_queue INTERFACE include)
+target_compile_features(blocking_queue INTERFACE cxx_std_20)
+target_link_libraries(blocking_queue INTERFACE Threads::Threads)
+
+add_executable(blocking_queue_test tests/blocking_queue_test.cpp)
+target_link_libraries(blocking_queue_test PRIVATE blocking_queue)
+set_target_properties(blocking_queue_test PROPERTIES CXX_EXTENSIONS OFF)
+add_test(NAME blocking_queue COMMAND blocking_queue_test)
+set_tests_properties(blocking_queue PROPERTIES TIMEOUT 10)
+
 # Keep assert checks active even when Release builds define NDEBUG.
 foreach(test_target IN ITEMS record_test record_codec_test append_log_test partition_test topic_test broker_test broker_recovery_test tcp_server_test frame_io_test
-                             protocol_codec_test publish_codec_test fetch_codec_test dispatch_test tcp_client_test producer_test consumer_test partition_routing_test)
+                             protocol_codec_test publish_codec_test fetch_codec_test dispatch_test tcp_client_test producer_test consumer_test partition_routing_test
+                             blocking_queue_test)
     target_compile_options(${test_target} PRIVATE -UNDEBUG)
 endforeach()
