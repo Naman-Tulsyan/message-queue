@@ -98,7 +98,7 @@ and sends the response before reading again. The dispatcher works on frame
 bodies and has no socket state. It checks the common header, selects the
 operation codec, calls the broker and encodes a response with the same ID.
 The server handles one connection and runs disk I/O on the calling thread.
-The Reactor and worker pool below remain planned.
+The worker pool is tested separately. Reactor integration remains pending.
 
 ## Blocking TCP client (Phase 4.5a)
 
@@ -179,6 +179,26 @@ Rejected pushes leave the supplied object untouched. Items must have a
 nonthrowing move constructor so a pop can safely transfer ownership.
 Shutdown is idempotent and wakes both sets of waiters. The owner must call
 `shutdown()`, join all threads using the queue, then destroy it.
+
+## Worker pool (Phase 5.2)
+
+[ThreadPool](../include/concurrency/ThreadPool.hpp) owns a bounded queue and
+a fixed number of threads. Each worker sleeps in `pop()` until a task arrives
+or the queue closes. Tasks execute outside the queue mutex. FIFO removal
+does not guarantee completion order across workers.
+
+Submit a fresh `std::packaged_task<void()>` with `trySubmit(std::move(task))`.
+Accepted transfers ownership. Full and Closed leave the task with the caller.
+Obtain the future before submission to observe completion or exceptions with
+`get()`. Exceptions from a task are stored in its future, so the worker can
+continue. A discarded future leaves those exceptions unobserved.
+
+An external owner calls `shutdown()` or destroys the pool. Closing the queue
+rejects new tasks and wakes idle workers. Workers finish accepted tasks before
+the owner joins them. Concurrent shutdown calls share one join sequence.
+A worker calling shutdown on its own pool gets a logic error. Tasks must
+eventually return because shutdown waits for them and does not cancel them.
+Keep captured objects alive until their tasks finish.
 
 ## Intended system overview
 

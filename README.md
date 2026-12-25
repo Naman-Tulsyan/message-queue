@@ -297,8 +297,23 @@ cmake --build build/host --target blocking_queue_test
 ctest --test-dir build/host -R '^blocking_queue$' --repeat until-fail:20 --output-on-failure
 ```
 
-The full Docker suite also runs this test. The queue is a standalone component
-until the worker pool and Reactor are connected.
+The full Docker suite also runs this test.
+
+## Test the fixed worker pool
+
+The [worker pool](include/concurrency/ThreadPool.hpp) runs tasks from a
+bounded queue. For example, `mq::ThreadPool pool(2, 8)` allows two running
+tasks and up to eight waiting tasks. The blocking broker still handles
+requests on its calling thread.
+
+The [pool test](tests/thread_pool_test.cpp) uses latches to occupy both
+workers before testing overload, then verifies retry, exception handling
+and shutdown. Run it from a configured macOS build.
+
+```sh
+cmake --build build/host --target thread_pool_test
+ctest --test-dir build/host -R '^thread_pool$' --repeat until-fail:20 --output-on-failure
+```
 
 ## Start here
 

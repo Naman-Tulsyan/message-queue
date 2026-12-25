@@ -38,10 +38,11 @@ macOS and in Linux Docker (Debug and Release), including keyed publishing
 across a broker restart. The server still handles one client at a time.
 
 Phase 5 is in progress. Increment 5.1 added a standalone bounded FIFO queue
-with blocking and try operations, shutdown and draining. All 19 tests passed
-on macOS and in Linux Docker (Debug and Release). The queue test also passed
-20 consecutive runs in each configuration. Worker pool and Reactor integration
-remain pending. Phases 6–8 have not started.
+with blocking and try operations, shutdown and draining. Increment 5.2 added
+a fixed worker pool using that queue. All 20 tests passed on macOS and in
+Linux Docker (Debug and Release). The pool test also passed 20 consecutive
+runs in each configuration. The broker still uses blocking sockets and runs
+without the pool. Phases 6–8 have not started.
 
 Follow the dependencies below. Each phase is split into small, testable increments; do not implement a whole phase in one response unless the owner explicitly requests it. Start with a working storage engine, then broker core, then network. Every increment must compile/test before progressing.
 
