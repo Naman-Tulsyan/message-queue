@@ -1,4 +1,5 @@
 #include "storage/OffsetStore.hpp"
+#include "protocol/ConsumerNames.hpp"
 
 #include <charconv>
 #include <stdexcept>
@@ -16,18 +17,9 @@ namespace mq
             return data_dir / "consumer-offsets.dat";
         }
 
-        void validateNames(std::string_view group, std::string_view topic)
-        {
-            if (group.empty() || group.size() > 255 || group.find('\0') != group.npos)
-                throw std::invalid_argument("Invalid consumer group");
-            if (topic.empty() || topic.size() > 255 || topic == "." || topic == ".." ||
-                topic.find('/') != topic.npos || topic.find('\0') != topic.npos)
-                throw std::invalid_argument("Invalid topic name");
-        }
-
         std::string makeKey(std::string_view group, std::string_view topic, std::uint32_t partition)
         {
-            validateNames(group, topic);
+            validateConsumerNames(group, topic);
             return std::string(group) + '\0' + std::string(topic) + '\0' + std::to_string(partition);
         }
 
@@ -50,7 +42,7 @@ namespace mq
             const auto second = key.find('\0', first + 1);
             if (second == key.npos)
                 throw std::runtime_error("Missing topic separator in offset log");
-            validateNames(key.substr(0, first), key.substr(first + 1, second - first - 1));
+            validateConsumerNames(key.substr(0, first), key.substr(first + 1, second - first - 1));
             parseNumber<std::uint32_t>(key.substr(second + 1));
         }
     }

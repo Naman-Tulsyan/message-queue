@@ -403,6 +403,25 @@ The store is standalone. Later broker integration must check assignment
 ownership and partition bounds. Consumers must commit only after successfully
 processing a contiguous prefix. A stored offset alone cannot prove processing.
 
+## Explicit partition ownership (Phase 6.2)
+
+[ConsumerAssignments](../include/broker/ConsumerAssignments.hpp) maps each
+`ConsumerPartition` (group, topic, partition) to one stable 64-bit connection
+ID. A mutex protects the map. Checking and inserting a claim happen under the
+same lock, so competing connections cannot both win. The current owner can
+repeat its claim. Only that owner can release it.
+
+For example, analytics and email may each own orders partition 0. Another
+analytics connection may claim partition 1. A single connection can hold
+multiple claims. Claims live in memory for the lifetime of the registry.
+Only committed progress belongs in persistent storage.
+
+The registry is standalone. The broker still needs to check partition
+existence and integrate claims, releases and disconnect cleanup. `owns()`
+reports a snapshot. A later commit must keep ownership valid through the
+offset update, since another connection could acquire the partition
+between a separate ownership check and a write.
+
 ## Intended system overview
 
 ```mermaid

@@ -40,6 +40,16 @@ target_link_libraries(offset_store_test PRIVATE offset_store)
 set_target_properties(offset_store offset_store_test PROPERTIES CXX_EXTENSIONS OFF)
 add_test(NAME offset_store COMMAND offset_store_test)
 
+add_library(consumer_assignments src/broker/ConsumerAssignments.cpp)
+target_include_directories(consumer_assignments PUBLIC include)
+target_compile_features(consumer_assignments PUBLIC cxx_std_20)
+target_link_libraries(consumer_assignments PUBLIC Threads::Threads)
+add_executable(consumer_assignments_test tests/consumer_assignments_test.cpp)
+target_link_libraries(consumer_assignments_test PRIVATE consumer_assignments)
+set_target_properties(consumer_assignments consumer_assignments_test PROPERTIES CXX_EXTENSIONS OFF)
+add_test(NAME consumer_assignments COMMAND consumer_assignments_test)
+set_tests_properties(consumer_assignments PROPERTIES TIMEOUT 10)
+
 add_library(partition src/broker/Partition.cpp)
 target_link_libraries(partition PUBLIC append_log Threads::Threads)
 
@@ -240,6 +250,6 @@ endif()
 # Keep assert checks active even when Release builds define NDEBUG.
 foreach(test_target IN ITEMS record_test record_codec_test append_log_test offset_store_test partition_test topic_test broker_test broker_recovery_test tcp_server_test frame_io_test
                              protocol_codec_test publish_codec_test fetch_codec_test dispatch_test tcp_client_test producer_test consumer_test partition_routing_test
-                             blocking_queue_test thread_pool_test nonblocking_socket_test connection_test)
+                             blocking_queue_test thread_pool_test nonblocking_socket_test connection_test consumer_assignments_test)
     target_compile_options(${test_target} PRIVATE -UNDEBUG)
 endforeach()

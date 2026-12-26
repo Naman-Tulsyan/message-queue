@@ -509,6 +509,22 @@ cmake --build build/host --target offset_store_test
 ctest --test-dir build/host -R '^offset_store$' --output-on-failure
 ```
 
+## Test consumer partition ownership
+
+The [assignment test](tests/consumer_assignments_test.cpp) starts eight
+threads competing for one group, topic and partition. It checks that exactly
+one connection wins and that a previous owner cannot release a replacement's
+claim. Different groups can claim the same partition independently.
+
+```sh
+cmake -S . -B build/host
+cmake --build build/host --target consumer_assignments_test
+ctest --test-dir build/host -R '^consumer_assignments$' --repeat until-fail:20 --output-on-failure
+```
+
+This standalone test also runs in Docker. The TCP broker does not yet
+enforce claims.
+
 ## Start here
 
 - [Requirements](docs/requirements.md)

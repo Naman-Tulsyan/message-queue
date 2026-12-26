@@ -107,8 +107,14 @@ commits, restart, incomplete-tail recovery and invalid entries. All 23 macOS
 tests and 29 Linux Docker tests (Debug and Release) passed, plus 20 additional
 offset_store runs per configuration. The broker and clients do not yet use it.
 
-Next, implement explicit partition ownership (6.2), commit and resume (6.3),
-disconnect and replacement handling (6.4), then multi-group replay tests (6.5).
+Increment 6.2 added standalone ConsumerAssignments for explicit claims,
+ownership checks and owner-only releases. Eight threads competing for one
+partition in the same group produced one winner. All 24 macOS tests and
+30 Linux Docker tests (Debug and Release) passed, plus 20 additional
+consumer_assignments runs per configuration. TCP ownership checks are pending.
+
+Next, implement commit and resume (6.3), disconnect and replacement handling
+(6.4), then multi-group replay tests (6.5).
 Measure a baseline before adding batching in Phase 7. Segmentation, sparse
 indexing, retention, cross-request group commit and topic deletion are deferred.
 
