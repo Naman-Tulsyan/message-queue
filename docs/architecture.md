@@ -386,6 +386,23 @@ wakes epoll through eventfd. If the Reactor throws, the main thread sends
 SIGTERM to the waiting thread so it can also exit. A completed shutdown
 returns exit code 0. A drain timeout or server error returns 1.
 
+## Persistent group progress (Phase 6.1)
+
+[OffsetStore](../include/storage/OffsetStore.hpp) keeps the latest next
+offset per (group, topic, partition) in memory. A missing key reads as zero.
+After processing offsets 0 through 6, the consumer should commit 7.
+Fetching alone never commits progress.
+
+One mutex serializes reads and commits. A commit appends to the shared
+offset log and waits for its flush before advancing the in-memory value.
+This is simple but a slow flush delays other groups. Repeating the current
+offset is a no-op. A lower offset is rejected. Reopening the store replays
+the log, so recovery time and log index memory grow with commit count.
+
+The store is standalone. Later broker integration must check assignment
+ownership and partition bounds. Consumers must commit only after successfully
+processing a contiguous prefix. A stored offset alone cannot prove processing.
+
 ## Intended system overview
 
 ```mermaid
@@ -401,7 +418,7 @@ flowchart TD
     W --> B[Broker core]
     B --> T[Topics and partitions]
     B --> G[Consumer assignment and offset store]
-    T --> L[Append-only segmented logs]
+    T --> L[One append-only log per partition]
     L <--> F[(Message files)]
     G <--> M[(Offset and topic metadata files)]
     W --> R[Bounded response queue]
@@ -426,9 +443,7 @@ The server, Reactor, workers, broker core and storage engine run in one process.
 | Broker core | Topic | Fixed set of partitions, partition lookup and metadata. |
 | Broker core | Partition | Own mutex, next offset, append/fetch operations and AppendLog. |
 | Consumption | ConsumerAssignments | Track connection-scoped ownership of (group, topic, partition); claim, release, validate group operations. |
-| Storage | AppendLog | Manage active/sealed segments, append/read batches, recovery and retention. |
-| Storage | LogSegment | Own one log file; serialize/read records, track size/base offset. |
-| Storage | OffsetIndex | Sparse sorted logical-offset to byte-position entries; find nearest predecessor. |
+| Storage | AppendLog | Own one file, append and read records, rebuild the full index and repair incomplete tails. |
 | Storage | OffsetStore | Persist and retrieve next offset by (group, topic, partition); atomic or recoverable updates. |
 | Storage | TopicMetadata | Persist/restore topic names, partition counts and settings. Can begin as part of Broker; extract if helpful. |
 | Client library | TcpClient | Connect, send complete frames, receive complete responses. |
@@ -441,7 +456,7 @@ Class names are proposed interfaces, not an instruction to create empty abstract
 
 - Reactor owns live connection state and all socket I/O. It assembles complete frames and dispatches request envelopes containing an owned Request and stable connection ID. A worker never writes directly to a socket.
 - Workers execute broker operations. Use a synchronized topic registry and per-partition mutexes; do not hold a global registry lock during disk I/O. Keep topic/partition lifetime valid while requests are in flight.
-- For the first version, protect append, fetch and segment state with the partition mutex. Serialize writes, update next offset only after a successful append, and do not expose nondurable records when durable mode is in use.
+- Protect append, fetch and index state with the partition mutex. Serialize writes and expose new offsets only after a successful flush.
 - OffsetStore and ConsumerAssignments have their own synchronization. Define lock order and avoid holding assignment locks across unrelated storage operations. Fence ownership changes against in-flight commits so stale owners cannot commit after reassignment.
 - Response envelopes carry connection ID + request ID + response. Notify the Reactor through eventfd or an equivalent Linux wakeup mechanism. The Reactor ignores completions for closed connection IDs and handles partial sends.
 - Bound queues and per-connection buffers, and limit outstanding requests. Initially use one in-flight request per connection; clients use batching for throughput. If request queue is full, respond with a retryable error or pause reads. Workers must not hold partition locks while waiting on response capacity. Shutdown must wake blocked threads.

@@ -9,8 +9,8 @@ These are the agreed starting decisions. Revisit them only with an explicit rati
 | Linux epoll Reactor + worker pool | One network event loop can serve multiple connections; disk/business operations execute in workers rather than blocking the network thread. Start with blocking TCP for correctness. |
 | Bounded mutex/condition-variable queues | Simple, safe and testable; benchmark contention before considering optimizations. No custom lock-free queue. |
 | Per-partition mutex | Serialize offset assignment and log mutations within one partition; independent partitions may progress in parallel. Shared worker scheduling does not imply network-arrival ordering. |
-| Append-only segmented log | Optimized sequential writes/reads; segment-level retention; sparse indexing reduces lookup cost. Rebuild indexes from the log initially. |
-| Durable vs buffered ACK | Begin with durable acknowledgment after successful flush. Optimize with group commit later; never silently weaken durability when benchmarking. |
+| One append-only log per partition | Rebuild the full boundary index on startup. Disk usage and index memory grow with the workload. Defer segmentation, sparse indexing and retention. |
+| Flush before ACK | Measure single messages first. Then amortize one flush over a producer-supplied batch under the same durability policy. Defer combining independent requests. |
 | Pull-based batched consumption | Consumers control their fetch speed and batch size; use a bounded polling/backoff policy initially. |
 | Consumer groups with explicit assignment | One owner per group/topic/partition, multiple partition owners per group, independent groups. Reject conflicting claims; release on disconnect. No automatic rebalance initially. |
 | Persist next offset | Resume at the first unprocessed record. Commit after processing; retries may duplicate effects. Consumers must handle duplicates when required. |

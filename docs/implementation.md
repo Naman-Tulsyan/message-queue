@@ -99,7 +99,18 @@ checked normal exit on both signals and verified replay after restart. All
 28 Linux tests passed in Docker Debug and Release, plus 20 additional
 broker_serve_cli runs per build. All 22 portable tests passed on macOS.
 A separate Docker stop check with `--init` verified exit code 0.
-Phase 5 is complete. Phases 6–8 have not started.
+Phase 5 is complete.
+
+Phase 6 is in progress. Increment 6.1 added a standalone OffsetStore with
+independent progress per group, topic and partition. Tests cover concurrent
+commits, restart, incomplete-tail recovery and invalid entries. All 23 macOS
+tests and 29 Linux Docker tests (Debug and Release) passed, plus 20 additional
+offset_store runs per configuration. The broker and clients do not yet use it.
+
+Next, implement explicit partition ownership (6.2), commit and resume (6.3),
+disconnect and replacement handling (6.4), then multi-group replay tests (6.5).
+Measure a baseline before adding batching in Phase 7. Segmentation, sparse
+indexing, retention, cross-request group commit and topic deletion are deferred.
 
 Follow the dependencies below. Each phase is split into small, testable increments; do not implement a whole phase in one response unless the owner explicitly requests it. Start with a working storage engine, then broker core, then network. Every increment must compile/test before progressing.
 
@@ -111,8 +122,8 @@ Follow the dependencies below. Each phase is split into small, testable incremen
 | 4. Networking and protocol | Blocking TCP server/client baseline, ProtocolCodec, Producer/Consumer classes; metadata and stable key partitioning | CLI/client integration test publishes and fetches through TCP, including partial frame delivery and error cases. |
 | 5. Reactor and concurrency | Bounded BlockingQueue, worker pool, non-blocking epoll EventLoop, stable connection IDs, response queue/wakeup, partition mutexes | Concurrent producers across multiple partitions, unique ordered offsets, no lost successful appends, disconnect/slow-client handling, bounded queues and clean shutdown. |
 | 6. Reliable consumption and groups | Persistent OffsetStore; explicit assignment claim/release; commit-after-processing; reconnect/replay | At least 3 consumers process 3 partitions concurrently in one group; conflicting claim rejected; another group independently reads same records; replacement resumes correctly; uncommitted records replay. |
-| 7. Storage and throughput enhancements | Log segments, sparse indexes, retention, publish/fetch batches, durable group commit, backpressure | Segment roll/restart/retention tests; bounded overload behavior; ACK only when selected durability condition is met; benchmark batch vs individual operations. |
-| 8. Testing and documentation | End-to-end tests, crash tests, benchmarks, README usage, design discussion; optional safe topic deletion | Reproducible benchmark commands, measured results and limitations, tested restart/reconnect/concurrency; no unsupported feature claims. |
+| 7. Performance engineering | Baseline benchmarks, bounded publish and fetch batches, one flush per publish batch | Compare batch sizes against single messages under the same durability policy. Verify offsets, byte limits, recovery and overload behavior. |
+| 8. Testing and documentation | End-to-end and crash tests, performance analysis, README, diagrams and interview preparation | Reproducible measurements and limitations, verified restart and replay, resume bullets supported by results. |
 
 ## Phase 1 first task
 
@@ -120,7 +131,7 @@ Inspect repository. Set up minimal Docker/Linux toolchain and CMake with a simpl
 
 ## Testing checklist
 
-- Storage: empty log, invalid offset, variable and binary payloads, restart, partial tail, I/O failure, segment rotation and retention.
+- Storage: empty log, invalid offset, variable and binary payloads, restart, partial tail, I/O failure and batch recovery.
 - Protocol: partial reads/writes, coalesced frames, malformed and oversized frames, unknown operation.
 - Concurrency: multiple clients and writers, unique offsets, independently progressing partitions, bounded queue behavior, shutdown and disconnected clients.
 - Consumers: three partitions and three consumers in group A; each partition assigned once, combined offsets match published records in a no-failure run; group B receives the same complete stream independently. A fourth same-group consumer cannot claim an already-owned partition; a disconnected member's replacement resumes from the committed offset. Test processing before commit followed by reconnect, and stale owner commit rejection.

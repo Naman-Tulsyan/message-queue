@@ -14,7 +14,7 @@ message-queue/
 │   ├── protocol/              # Message, Record, Request, Response, ProtocolCodec
 │   ├── concurrency/           # BlockingQueue<T>, ThreadPool
 │   ├── broker/                # Broker, Topic, Partition, ConsumerAssignments
-│   ├── storage/               # AppendLog, LogSegment, OffsetIndex, OffsetStore
+│   ├── storage/               # AppendLog, RecordCodec, OffsetStore
 │   └── clients/               # TcpClient, Producer, Consumer
 ├── src/
 │   ├── main.cpp

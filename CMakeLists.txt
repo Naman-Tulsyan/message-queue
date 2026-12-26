@@ -33,6 +33,13 @@ set_target_properties(append_log append_log_test PROPERTIES CXX_EXTENSIONS OFF)
 add_test(NAME append_log COMMAND append_log_test)
 
 find_package(Threads REQUIRED)
+add_library(offset_store src/storage/OffsetStore.cpp)
+target_link_libraries(offset_store PUBLIC append_log Threads::Threads)
+add_executable(offset_store_test tests/offset_store_test.cpp)
+target_link_libraries(offset_store_test PRIVATE offset_store)
+set_target_properties(offset_store offset_store_test PROPERTIES CXX_EXTENSIONS OFF)
+add_test(NAME offset_store COMMAND offset_store_test)
+
 add_library(partition src/broker/Partition.cpp)
 target_link_libraries(partition PUBLIC append_log Threads::Threads)
 
@@ -231,7 +238,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 
 # Keep assert checks active even when Release builds define NDEBUG.
-foreach(test_target IN ITEMS record_test record_codec_test append_log_test partition_test topic_test broker_test broker_recovery_test tcp_server_test frame_io_test
+foreach(test_target IN ITEMS record_test record_codec_test append_log_test offset_store_test partition_test topic_test broker_test broker_recovery_test tcp_server_test frame_io_test
                              protocol_codec_test publish_codec_test fetch_codec_test dispatch_test tcp_client_test producer_test consumer_test partition_routing_test
                              blocking_queue_test thread_pool_test nonblocking_socket_test connection_test)
     target_compile_options(${test_target} PRIVATE -UNDEBUG)

@@ -7,7 +7,7 @@ A learning-oriented, single-node, persistent message broker for Linux. The proje
 - Multiple producers publish concurrently over TCP.
 - Multiple consumers process messages concurrently across topic partitions.
 - Consumers in one group share partition-level work; independent groups replay the same stream with independent offsets.
-- Messages persist on disk, can be fetched in batches and replayed within the retention window.
+- Messages persist in one log per partition and can be replayed by offset. Batching is planned for Phase 7.
 - A non-blocking Reactor and bounded mutex-based worker queues separate network I/O from broker operations.
 
 This is an original learning project, not a production-ready distributed broker. Replication, automatic broker failover and exactly-once processing are outside the current scope.
@@ -491,6 +491,23 @@ docker run --rm --network none -v "$PWD:/workspace:ro" message-queue-dev sh -ec 
 `BrokerServer::run()` allows five seconds by default to finish pending replies.
 The server still waits for accepted worker tasks to finish after that deadline.
 See [shutdown behavior](docs/architecture.md#graceful-reactor-shutdown-phase-57).
+
+## Test persistent consumer offsets
+
+[OffsetStore](include/storage/OffsetStore.hpp) tracks the next offset to
+process for each consumer group, topic and partition. After processing
+records 0 through 6, commit 7. Reopening the store restores 7 for that
+group while a new group starts at 0. The store is standalone in Phase 6.1.
+The TCP consumer still tracks its position locally.
+
+Run the [test](tests/offset_store_test.cpp) from the project root on macOS.
+The full Linux Docker suite also includes it.
+
+```sh
+cmake -S . -B build/host
+cmake --build build/host --target offset_store_test
+ctest --test-dir build/host -R '^offset_store$' --output-on-failure
+```
 
 ## Start here
 

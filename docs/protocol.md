@@ -262,13 +262,25 @@ An incomplete final entry follows the same recovery rules as a message log.
 Only complete registrations restore topics. Unregistered directories can
 remain after interrupted creation. The broker never infers counts from them.
 
-## Planned log behavior
+## Partition log behavior
 
-- One log per partition; segment filename uses its base logical offset, e.g. 00000000000000000000.log.
-- Logical offsets are not byte positions. Sparse index entries map selected logical offsets to file byte positions. Rebuild indexes from the log at startup initially.
+- Each partition uses one file named `00000000000000000000.log`.
+- The in-memory index maps every logical offset to a byte position. Rebuild it from the log at startup.
 - Retry partial file writes correctly and surface failures. Do not advance the visible offset on failed append. A partially failed write or flush can leave ambiguity; fail the partition or recover its tail before accepting further appends.
-- Durable ACK requires successful data flush, including necessary filesystem metadata persistence for new segments. Offset metadata must also be persisted before durable commit ACK.
-- Retention removes sealed segments, not individual acknowledged records. Restore the retained starting offset on restart.
+- Flush the data and necessary filesystem metadata before a durable ACK. Persist offset metadata before acknowledging a commit.
+
+## Consumer offset log (Phase 6.1)
+
+`consumer-offsets.dat` uses AppendLog framing. Each record's own offset is
+its position in the commit history. The timestamp is zero. The key is the
+group, a NUL byte, the topic, a NUL byte and the decimal uint32 partition ID.
+Group and topic follow FETCH name rules. The payload is the decimal uint64
+next offset to process. Numbers have no sign or leading zeroes except zero
+itself. The maximum encoded size is 570 bytes including 28 framing bytes.
+
+Replay restores the latest value for each key. An incomplete final record
+uses normal AppendLog repair. Invalid complete entries and backwards progress
+fail recovery. This disk format adds no network operation.
 
 ## Consumer ownership and progress
 

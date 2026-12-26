@@ -17,8 +17,7 @@ The broker is the server. Producers and consumers are separate TCP clients; the 
 7. Persist the next offset to be processed per (group, topic, partition). Consumers commit only after successful processing of a contiguous prefix, enabling replay after restart and at-least-once processing under the stated assumptions.
 8. Recover records and metadata after normal restart or an incomplete trailing write.
 9. Support bounded message sizes, batch sizes, internal queues and connection buffers. On overload, return a retryable error or apply backpressure.
-10. Support batch publishing, batch fetching, log segmentation, sparse indexing and configurable segment-based retention. Report an explicit error if a requested offset has expired.
-11. Support safe administrative topic deletion as a later milestone (reject deletion while active assignments or requests exist; do not expose unsafe filesystem paths).
+10. Support bounded batch publishing and fetching. Flush a publish batch once before acknowledging it. Compare against single messages under the same durability policy.
 
 ## Non-functional goals
 
@@ -38,6 +37,8 @@ The broker is the server. Producers and consumers are separate TCP clients; the 
 - Multiple broker nodes, replication, leader/follower architecture, consensus or automatic broker failover.
 - Distributed or automatic consumer group balancing in the initial version. Explicit partition assignments and connection-scoped ownership are sufficient; lightweight automatic reassignment can be considered only after the core is complete.
 - Dead-letter queues, custom lock-free MPMC queues, record checksums, exactly-once transactions, complex compression and production authentication/TLS.
-- Unlimited retention or permanent machine/disk failure protection.
+- Log segmentation, sparse indexing, automatic retention and topic deletion. Plan disk and memory capacity for growing logs and indexes.
+- Group commit across independent requests. Revisit only if benchmarks justify it.
+- Permanent machine or disk failure protection.
 
 Partitioning enables intra-broker parallelism and gives a path toward future horizontal scaling, but this project does not implement distributed scaling. Demo locally or on a trusted network; it is not an Internet-facing production service.

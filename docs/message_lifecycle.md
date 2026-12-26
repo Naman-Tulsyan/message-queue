@@ -32,7 +32,7 @@ sequenceDiagram
 3. Reactor reads available bytes into the Connection input buffer; decoder validates and reconstructs a full Request.
 4. Reactor enqueues RequestEnvelope containing the owned Request and a stable connection ID.
 5. Worker dequeues, calls Broker, locates Topic and Partition, and acquires the partition mutex.
-6. Partition assigns the next logical offset(s), creates Record(s) with timestamps, and appends to the active log segment. Rotate segment if required; update index and offset after successful append. In the initial durable mode, flush before success or fetch visibility.
+6. Partition assigns logical offsets, creates records with timestamps and appends to its log. Flush before success or fetch visibility.
 7. Worker builds success response with assigned offset(s), or an explicit error on failure; release partition lock before submitting response.
 8. Worker enqueues response with connection ID and request ID, then wakes Reactor. Reactor serializes response and sends it fully, including handling partial writes.
 9. Producer treats success as acceptance according to the documented ACK policy; missing ACK is ambiguous and retries can cause duplicates.
@@ -58,7 +58,7 @@ sequenceDiagram
     N-->>C: Offset 4
     C->>N: FETCH from 4 with limits
     N->>W: Dispatch fetch
-    W->>L: Locate segment and read committed records
+    W->>L: Look up record boundaries and read records
     L-->>W: Record at offset 4
     W-->>N: Fetch response
     N-->>C: Message
@@ -75,11 +75,11 @@ Each dispatched operation uses the same request/response queues and Reactor path
 
 - Claim returns the group's next offset, or earliest retained offset for a new group. Claim another partition if desired.
 - Fetch contains request ID, group, topic, partition, start offset and bounded count/byte limits. Validate current assignment. At log end return an empty batch; client backs off before retrying.
-- Broker locates the segment and uses the sparse index to find a nearby byte position; read records sequentially. The OS page cache may serve recent data without physical disk I/O.
+- Broker uses the boundary index to locate the requested offset and reads up to the count and byte limits.
 - Consumer processes messages outside the broker. Commit only the next offset after a successfully processed contiguous prefix; do not skip unfinished records.
 - Broker validates ownership, offset bounds and monotonic progress, persists the offset update, and acknowledges only success.
 - On disconnect, ownership is released. On reconnect or replacement, claim and resume from stored progress. A crash after processing but before committing can cause a duplicate; this is at-least-once behavior.
-- A commit never deletes a message: independent groups may still require it. Retention removes eligible sealed segments; expired offsets return a clear offset-out-of-range error.
+- A commit never deletes a message. Independent groups can replay the same log. Automatic retention is outside the current scope.
 
 ## Data flow and state
 
