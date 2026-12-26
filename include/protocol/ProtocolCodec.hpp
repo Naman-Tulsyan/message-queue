@@ -26,7 +26,8 @@ namespace mq
         TopicExists = 3,
         IoError = 4,
         UnknownPartition = 5,
-        OffsetOutOfRange = 6
+        OffsetOutOfRange = 6,
+        Overloaded = 7
     };
 
     struct RequestHeader
@@ -36,6 +37,7 @@ namespace mq
     };
 
     RequestHeader decodeRequestHeader(std::string_view body);
+    std::string errorResponse(RequestHeader header, Status status);
     void validateResponseHeader(std::string_view body, RequestHeader expected);
 
     struct TopicRequest

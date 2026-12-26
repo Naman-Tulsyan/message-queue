@@ -1,7 +1,10 @@
 #include "TestSupport.hpp"
 #include "concurrency/ThreadPool.hpp"
 #include "network/EventLoop.hpp"
+#include "network/WorkerDispatch.hpp"
+#include "protocol/ProtocolCodec.hpp"
 
+#include <latch>
 #include <netinet/in.h>
 #include <sys/socket.h>
 #include <utility>
@@ -62,6 +65,75 @@ namespace
         assert(queued);
         step(loop);
         expectReply(fd, value);
+    }
+
+    void testAutomaticDispatch()
+    {
+        mq::EventLoop loop(0, 64);
+        const auto reactor = std::this_thread::get_id();
+        std::latch started(1), release(1);
+        mq::ThreadPool pool(1, 1);
+        const int client = connectClient(loop);
+        const int bad = connectClient(loop);
+        const mq::RequestHandler handler = [reactor](std::string_view bytes) {
+            assert(std::this_thread::get_id() != reactor);
+            const auto request = mq::decodeRequest(bytes);
+            if (request.request_id == 3)
+                throw std::runtime_error("Simulated handler failure");
+            return mq::encodeResponse({request.operation, request.request_id, mq::Status::Ok, 4});
+        };
+        auto request = [&](std::uint32_t id) {
+            const auto body = mq::encodeRequest({mq::Operation::GetMetadata, id, "orders", {}});
+            const auto header = mq::encodeFrameHeader(body.size(), loop.maxBodyBytes());
+            sendBytes(client, std::string(header.data(), header.size()) + body);
+            mq::dispatchOnce(loop, pool, handler);
+        };
+        auto receive = [&](std::uint32_t id, mq::Status expected) {
+            mq::dispatchOnce(loop, pool, handler); // EPOLLOUT
+            mq::FrameHeader header{};
+            const auto prefix = ::recv(client, header.data(), header.size(), MSG_WAITALL);
+            assert(prefix == 4);
+            std::string body(mq::decodeFrameHeader(header, loop.maxBodyBytes()), '\0');
+            const auto count = ::recv(client, body.data(), body.size(), MSG_WAITALL);
+            assert(count == static_cast<ssize_t>(body.size()));
+            const auto reply = mq::decodeResponse(body);
+            assert(reply.request_id == id && reply.status == expected);
+            if (expected == mq::Status::Ok)
+                assert(reply.partition_count == 4);
+        };
+
+        // Hold the only worker and fill its single pending slot deterministically.
+        const auto busy = pool.trySubmit(mq::ThreadPool::Task([&] {
+            started.count_down();
+            release.wait();
+        }));
+        assert(busy == mq::PushResult::Accepted);
+        started.wait();
+        mq::ThreadPool::Task pending([] {});
+        auto done = pending.get_future();
+        const auto queued = pool.trySubmit(std::move(pending));
+        assert(queued == mq::PushResult::Accepted);
+        request(1);
+        receive(1, mq::Status::Overloaded);
+        release.count_down();
+        done.get();
+
+        sendBytes(bad, "\0\0\0\1x"s);
+        mq::dispatchOnce(loop, pool, handler);
+        assert(loop.connectionCount() == 1);
+        ::close(bad);
+
+        // Retry on the same socket, then verify recovery after a worker exception.
+        for (const auto id : {1u, 3u, 4u})
+        {
+            request(id);
+            mq::dispatchOnce(loop, pool, handler); // worker eventfd
+            receive(id, id == 3 ? mq::Status::IoError : mq::Status::Ok);
+        }
+        pool.shutdown();
+        request(5);
+        receive(5, mq::Status::Overloaded);
+        ::close(client);
     }
 
     void testWorkerReplies()
@@ -126,6 +198,7 @@ namespace
 
 int main()
 {
+    testAutomaticDispatch();
     testWorkerReplies();
     expectError<std::invalid_argument>([] { mq::EventLoop invalid(0, 0); });
     mq::EventLoop loop(0, 8);

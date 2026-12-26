@@ -41,6 +41,7 @@ the outstanding request.
 | UNKNOWN_TOPIC | 2 |
 | TOPIC_EXISTS | 3 |
 | IO_ERROR | 4 |
+| OVERLOADED | 7 |
 
 Malformed bodies, unsupported codes and extra bytes raise
 `std::invalid_argument`. The codec performs no network or broker operations.
@@ -66,7 +67,8 @@ bounds how many messages the decoder may allocate. The storage record adds
 
 Responses add a u16 status. OK (0) requires two inclusive u64 offsets,
 first then last. A single message has equal offsets. INVALID_REQUEST (1),
-UNKNOWN_TOPIC (2), IO_ERROR (4) and UNKNOWN_PARTITION (5) carry no offsets.
+UNKNOWN_TOPIC (2), IO_ERROR (4), UNKNOWN_PARTITION (5) and OVERLOADED (7)
+carry no offsets.
 The codec rejects reversed ranges. Matching the response ID and range to
 the original request belongs to the caller.
 
@@ -114,8 +116,8 @@ start offset. The caller matches the start offset and ID to the request.
 The next fetch offset does not commit consumer progress.
 
 Error responses end after the u16 status. Allowed errors are INVALID_REQUEST
-(1), UNKNOWN_TOPIC (2), IO_ERROR (4), UNKNOWN_PARTITION (5) and
-OFFSET_OUT_OF_RANGE (6). Group ownership checks remain pending.
+(1), UNKNOWN_TOPIC (2), IO_ERROR (4), UNKNOWN_PARTITION (5),
+OFFSET_OUT_OF_RANGE (6) and OVERLOADED (7). Group ownership checks remain pending.
 
 ### Blocking dispatcher limits (Phase 4.4)
 
@@ -133,6 +135,15 @@ Group names are validated but do not yet control access or track progress.
 Malformed bodies with a valid version, operation and request ID get
 INVALID_REQUEST and the session can continue. Invalid framing, incomplete
 headers, unknown versions or unsupported operations end the connection.
+
+### Worker overload (Phase 5.5c)
+
+All four operations accept OVERLOADED (7). The eight-byte error body repeats
+the version, operation and request ID and ends with the u16 status. The
+Reactor sends it when the pool is full or closed, before the handler runs.
+The caller may retry later on the same connection if service resumes.
+Clients do not retry automatically. An IO_ERROR provides no such guarantee
+about whether the operation ran.
 
 ### General v1 contract and planned extensions
 

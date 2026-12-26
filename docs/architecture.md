@@ -312,10 +312,29 @@ the queue's eventfd and client IDs start at 2.
 3. On a subsequent `EPOLLOUT`, the Reactor calls `flushResponse()` and
    resumes reads when the reply is fully sent.
 
-The test submits worker tasks explicitly. Automatic request dispatch is
-pending. When stopping, call `loop.responses().shutdown()` before joining
+When stopping, call `loop.responses().shutdown()` before joining
 workers and destroying the loop. An empty shutdown wakeup lets `runOnce()`
 return. The caller controls whether to run another iteration.
+
+## Automatic worker dispatch (Phase 5.5c)
+
+Call [dispatchOnce](../src/network/WorkerDispatch.cpp) repeatedly on the
+Reactor thread. It calls `EventLoop::runOnce()` and checks each request's
+common header. An invalid header closes that connection. Each task owns
+its frame body, connection ID, decoded header and a copy of the handler.
+The handler receives a temporary view of the body. Any shared resources
+it captures must be safe for concurrent access and outlive the pool's tasks.
+
+`ThreadPool::trySubmit()` either accepts the task or returns immediately
+when the queue is full or closed. On rejection the Reactor queues a
+correlated OVERLOADED reply directly, keeping memory bounded and leaving
+the socket available for a later retry.
+
+The worker invokes the handler and checks the response header and size.
+A handler exception, mismatched header or oversized reply produces IO_ERROR.
+The worker then pushes the encoded reply to the loop's response queue.
+The integration test uses a metadata handler. The executable still runs
+the blocking broker dispatcher.
 
 ## Intended system overview
 

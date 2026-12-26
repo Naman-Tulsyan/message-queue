@@ -8,15 +8,6 @@ namespace mq
 {
     namespace
     {
-        std::string errorResponse(RequestHeader header, Status status)
-        {
-            if (header.operation == Operation::Publish)
-                return encodePublishResponse({header.request_id, status, {}});
-            if (header.operation == Operation::Fetch)
-                return encodeFetchResponse({header.request_id, status, {}, {}}, {});
-            return encodeResponse({header.operation, header.request_id, status, {}});
-        }
-
         std::string execute(Broker &broker, RequestHeader header, std::string_view body, DispatchLimits limits)
         {
             const auto id = header.request_id;

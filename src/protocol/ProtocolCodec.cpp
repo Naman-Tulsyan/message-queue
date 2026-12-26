@@ -37,7 +37,7 @@ namespace mq
         void checkStatus(Status status, Operation op)
         {
             const bool data_operation = op == Operation::Publish || op == Operation::Fetch;
-            if (status > Status::OffsetOutOfRange ||
+            if (status > Status::Overloaded ||
                 (status == Status::OffsetOutOfRange && op != Operation::Fetch) ||
                 (status == Status::UnknownPartition && !data_operation) ||
                 (status == Status::TopicExists && data_operation))
@@ -151,6 +151,15 @@ namespace mq
         if (op < Operation::CreateTopic || op > Operation::Fetch)
             throw std::invalid_argument("Unsupported operation");
         return {op, take<std::uint32_t>(body)};
+    }
+
+    std::string errorResponse(RequestHeader header, Status status)
+    {
+        if (header.operation == Operation::Publish)
+            return encodePublishResponse({header.request_id, status, {}});
+        if (header.operation == Operation::Fetch)
+            return encodeFetchResponse({header.request_id, status, {}, {}}, {});
+        return encodeResponse({header.operation, header.request_id, status, {}});
     }
 
     void validateResponseHeader(std::string_view body, RequestHeader expected)

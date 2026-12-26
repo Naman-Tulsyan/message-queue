@@ -379,6 +379,10 @@ for two clients in reverse order. The Reactor wakes through `eventfd`, skips
 a stale reply and sends each live client its own bytes. The test supplies
 the response bodies and needs no separate broker process.
 
+The same test also runs `dispatchOnce()` with a metadata handler. It fills
+the task queue, verifies an OVERLOADED reply while the worker is busy,
+then retries on the same socket and checks the successful response.
+
 ## Test worker response wakeups on Linux
 
 Run the [response queue test](tests/response_queue_test.cpp) in Docker.

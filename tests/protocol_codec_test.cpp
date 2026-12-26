@@ -33,6 +33,13 @@ int main()
     assert(missing.operation == get && missing.request_id == 0);
     assert(missing.status == Status::UnknownTopic && !missing.partition_count);
 
+    for (const auto operation : {create, get, Operation::Publish, Operation::Fetch})
+    {
+        const auto busy = mq::errorResponse({operation, id}, Status::Overloaded);
+        assert(busy.size() == 8 && busy[6] == 0 && busy[7] == 7);
+        mq::validateResponseHeader(busy, {operation, id});
+    }
+
     for (std::size_t n = 0; n < request.size(); ++n)
         expectError<std::invalid_argument>([&] { mq::decodeRequest(request.substr(0, n)); });
     for (std::size_t n = 0; n < response.size(); ++n)

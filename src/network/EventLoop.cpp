@@ -95,8 +95,7 @@ namespace mq
             std::optional<std::string> request;
             if (!advance(connection, event.events, request))
             {
-                poller_.remove(connection.nativeHandle());
-                connections_.erase(it);
+                closeConnection(id);
                 continue;
             }
 
@@ -110,6 +109,15 @@ namespace mq
                 poller_.modify(connection.nativeHandle(), id, read_events);
         }
         return requests;
+    }
+
+    void EventLoop::closeConnection(std::uint64_t id)
+    {
+        auto it = connections_.find(id);
+        if (it == connections_.end())
+            return;
+        poller_.remove(it->second.nativeHandle());
+        connections_.erase(it);
     }
 
     bool EventLoop::queueResponse(std::uint64_t id, std::string body)

@@ -21,6 +21,8 @@ namespace mq
 
         EventLoop(std::uint16_t port, std::uint32_t max_body_bytes, std::size_t response_capacity = 64);
         std::uint16_t port() const noexcept { return listener_.port(); }
+        std::uint32_t maxBodyBytes() const noexcept { return max_body_bytes_; }
+        void closeConnection(std::uint64_t id);
         std::size_t connectionCount() const noexcept { return connections_.size(); }
         // Shut down the queue and join producers before destroying the loop.
         ResponseQueue &responses() noexcept { return responses_; }
