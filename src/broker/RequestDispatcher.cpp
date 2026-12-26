@@ -60,6 +60,11 @@ namespace mq
                 }
                 return encodeFetchResponse(response, request.limits);
             }
+            case Operation::Claim:
+            case Operation::CommitOffset:
+            case Operation::Release:
+                // Dispatch needs the server-assigned connection ID before enabling claims.
+                return errorResponse(header, Status::InvalidRequest);
             }
             throw std::invalid_argument("Unsupported operation");
         }

@@ -133,19 +133,22 @@ ctest --test-dir build/host -R '^tcp_framing$' --output-on-failure
 
 The full Docker test command also runs this test.
 
-## Test topic, publish and fetch request and response bodies
+## Test binary protocol request and response bodies
 
 The [protocol codec test](tests/protocol_codec_test.cpp) checks the
 [wire format](docs/protocol.md#topic-request-and-response-bodies-phase-43a)
 for creating a topic and looking up its partition count. The
 [publish test](tests/publish_codec_test.cpp) checks binary messages, size
 limits and returned offsets. The [fetch test](tests/fetch_codec_test.cpp)
-checks record batches, next offsets and empty responses. Run all three without a listening server from a
-configured macOS build.
+checks record batches, next offsets and empty responses. The
+[group test](tests/group_codec_test.cpp) checks exact bytes, ownership errors
+and malformed [CLAIM, COMMIT_OFFSET and RELEASE bodies](docs/protocol.md#consumer-group-bodies-phase-63b).
+The dispatcher does not execute these three operations yet. Run the codec
+tests without a listening server from a configured macOS build.
 
 ```sh
-cmake --build build/host --target protocol_codec_test publish_codec_test fetch_codec_test
-ctest --test-dir build/host -R '^(protocol|publish|fetch)_codec$' --output-on-failure
+cmake --build build/host --target protocol_codec_test publish_codec_test fetch_codec_test group_codec_test
+ctest --test-dir build/host -R '^(protocol|publish|fetch|group)_codec$' --output-on-failure
 ```
 
 ## Run the broker over TCP

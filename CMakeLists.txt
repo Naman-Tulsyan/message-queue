@@ -158,6 +158,11 @@ target_link_libraries(fetch_codec_test PRIVATE protocol_codec)
 set_target_properties(fetch_codec_test PROPERTIES CXX_EXTENSIONS OFF)
 add_test(NAME fetch_codec COMMAND fetch_codec_test)
 
+add_executable(group_codec_test tests/group_codec_test.cpp)
+target_link_libraries(group_codec_test PRIVATE protocol_codec)
+set_target_properties(group_codec_test PROPERTIES CXX_EXTENSIONS OFF)
+add_test(NAME group_codec COMMAND group_codec_test)
+
 add_library(request_dispatcher src/broker/RequestDispatcher.cpp)
 target_link_libraries(request_dispatcher PUBLIC broker_core protocol_codec)
 target_link_libraries(broker PRIVATE request_dispatcher)
@@ -255,7 +260,7 @@ endif()
 
 # Keep assert checks active even when Release builds define NDEBUG.
 foreach(test_target IN ITEMS record_test record_codec_test append_log_test offset_store_test partition_test topic_test broker_test broker_recovery_test tcp_server_test frame_io_test
-                             protocol_codec_test publish_codec_test fetch_codec_test dispatch_test tcp_client_test producer_test consumer_test partition_routing_test
+                             protocol_codec_test publish_codec_test fetch_codec_test group_codec_test dispatch_test tcp_client_test producer_test consumer_test partition_routing_test
                              blocking_queue_test thread_pool_test nonblocking_socket_test connection_test consumer_assignments_test broker_offsets_test)
     target_compile_options(${test_target} PRIVATE -UNDEBUG)
 endforeach()

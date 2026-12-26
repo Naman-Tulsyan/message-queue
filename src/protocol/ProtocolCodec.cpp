@@ -1,4 +1,5 @@
 #include "protocol/ProtocolCodec.hpp"
+#include "protocol/ConsumerNames.hpp"
 
 #include <stdexcept>
 
@@ -34,14 +35,23 @@ namespace mq
                 throw std::invalid_argument("Unsupported operation");
         }
 
+        bool isGroupOperation(Operation op)
+        {
+            return op == Operation::Claim || op == Operation::CommitOffset || op == Operation::Release;
+        }
+
         void checkStatus(Status status, Operation op)
         {
-            const bool data_operation = op == Operation::Publish || op == Operation::Fetch;
-            if (status > Status::Overloaded ||
-                (status == Status::OffsetOutOfRange && op != Operation::Fetch) ||
-                (status == Status::UnknownPartition && !data_operation) ||
-                (status == Status::TopicExists && data_operation))
-                throw std::invalid_argument("Unknown response status");
+            const bool topic = op == Operation::CreateTopic || op == Operation::GetMetadata;
+            const bool offset = op == Operation::Fetch || op == Operation::Claim || op == Operation::CommitOffset;
+            const bool needs_owner = op == Operation::Fetch || op == Operation::CommitOffset || op == Operation::Release;
+            if (status > Status::NotOwner ||
+                (status == Status::OffsetOutOfRange && !offset) ||
+                (status == Status::UnknownPartition && topic) ||
+                (status == Status::TopicExists && !topic) ||
+                (status == Status::ClaimConflict && op != Operation::Claim) ||
+                (status == Status::NotOwner && !needs_owner))
+                throw std::invalid_argument("Invalid response status for operation");
         }
 
         void checkName(std::string_view name)
@@ -110,12 +120,6 @@ namespace mq
                 throw std::invalid_argument("Invalid fetch limits");
         }
 
-        void checkGroup(std::string_view group)
-        {
-            if (group.empty() || group.size() > 255 || group.find('\0') != group.npos)
-                throw std::invalid_argument("Invalid consumer group");
-        }
-
         void checkOffsets(const std::vector<Record> &records, std::uint64_t next)
         {
             if (next < records.size())
@@ -148,13 +152,17 @@ namespace mq
     RequestHeader decodeRequestHeader(std::string_view body)
     {
         const auto op = takeOperation(body);
-        if (op < Operation::CreateTopic || op > Operation::Fetch)
+        if (op < Operation::CreateTopic || op > Operation::Release)
             throw std::invalid_argument("Unsupported operation");
         return {op, take<std::uint32_t>(body)};
     }
 
     std::string errorResponse(RequestHeader header, Status status)
     {
+        if (status == Status::Ok)
+            throw std::invalid_argument("Expected an error status");
+        if (isGroupOperation(header.operation))
+            return encodeGroupResponse({header.operation, header.request_id, status, {}});
         if (header.operation == Operation::Publish)
             return encodePublishResponse({header.request_id, status, {}});
         if (header.operation == Operation::Fetch)
@@ -306,8 +314,7 @@ namespace mq
 
     std::string encodeFetchRequest(const FetchRequest &request, FetchLimits allowed)
     {
-        checkGroup(request.group);
-        checkName(request.topic);
+        validateConsumerNames(request.group, request.topic);
         checkFetchLimits(request.limits, allowed);
         auto out = header(Operation::Fetch, request.request_id);
         appendBlob(out, request.group);
@@ -326,8 +333,7 @@ namespace mq
         const auto id = take<std::uint32_t>(body);
         const auto group = takeBlob(body);
         const auto topic = takeBlob(body);
-        checkGroup(group);
-        checkName(topic);
+        validateConsumerNames(group, topic);
         const auto partition = take<std::uint32_t>(body);
         const auto start = take<std::uint64_t>(body);
         const FetchLimits limits{take<std::uint32_t>(body), take<std::uint32_t>(body)};
@@ -406,5 +412,67 @@ namespace mq
         if (!body.empty())
             throw std::invalid_argument("Trailing fetch response data");
         return response;
+    }
+
+    std::string encodeGroupRequest(const GroupRequest &request)
+    {
+        if (!isGroupOperation(request.operation) ||
+            (request.operation == Operation::CommitOffset) != request.next_offset.has_value())
+            throw std::invalid_argument("Invalid group request");
+        validateConsumerNames(request.group, request.topic);
+        auto out = header(request.operation, request.request_id);
+        appendBlob(out, request.group);
+        appendBlob(out, request.topic);
+        append(out, request.partition_id);
+        if (request.next_offset)
+            append(out, *request.next_offset);
+        return out;
+    }
+
+    GroupRequest decodeGroupRequest(std::string_view body)
+    {
+        const auto op = takeOperation(body);
+        if (!isGroupOperation(op))
+            throw std::invalid_argument("Expected group operation");
+        const auto id = take<std::uint32_t>(body);
+        const auto group = takeBlob(body);
+        const auto topic = takeBlob(body);
+        validateConsumerNames(group, topic);
+        const auto partition = take<std::uint32_t>(body);
+        std::optional<std::uint64_t> next;
+        if (op == Operation::CommitOffset)
+            next = take<std::uint64_t>(body);
+        if (!body.empty())
+            throw std::invalid_argument("Trailing group request data");
+        return {op, id, std::string(group), std::string(topic), partition, next};
+    }
+
+    std::string encodeGroupResponse(const GroupResponse &response)
+    {
+        const bool needs_offset = response.status == Status::Ok && response.operation != Operation::Release;
+        if (!isGroupOperation(response.operation) || needs_offset != response.next_offset.has_value())
+            throw std::invalid_argument("Invalid group response");
+        checkStatus(response.status, response.operation);
+        auto out = header(response.operation, response.request_id);
+        append(out, static_cast<std::uint16_t>(response.status));
+        if (response.next_offset)
+            append(out, *response.next_offset);
+        return out;
+    }
+
+    GroupResponse decodeGroupResponse(std::string_view body)
+    {
+        const auto op = takeOperation(body);
+        if (!isGroupOperation(op))
+            throw std::invalid_argument("Expected group operation");
+        const auto id = take<std::uint32_t>(body);
+        const auto status = static_cast<Status>(take<std::uint16_t>(body));
+        checkStatus(status, op);
+        std::optional<std::uint64_t> next;
+        if (status == Status::Ok && op != Operation::Release)
+            next = take<std::uint64_t>(body);
+        if (!body.empty())
+            throw std::invalid_argument("Trailing group response data");
+        return {op, id, status, next};
     }
 }

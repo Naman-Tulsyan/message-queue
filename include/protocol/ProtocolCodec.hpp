@@ -15,7 +15,10 @@ namespace mq
         CreateTopic = 1,
         GetMetadata = 2,
         Publish = 3,
-        Fetch = 4
+        Fetch = 4,
+        Claim = 5,
+        CommitOffset = 6,
+        Release = 7
     };
 
     enum class Status : std::uint16_t
@@ -27,7 +30,9 @@ namespace mq
         IoError = 4,
         UnknownPartition = 5,
         OffsetOutOfRange = 6,
-        Overloaded = 7
+        Overloaded = 7,
+        ClaimConflict = 8,
+        NotOwner = 9
     };
 
     struct RequestHeader
@@ -123,4 +128,27 @@ namespace mq
     FetchRequest decodeFetchRequest(std::string_view body, FetchLimits allowed);
     std::string encodeFetchResponse(const FetchResponse &response, FetchLimits limits);
     FetchResponse decodeFetchResponse(std::string_view body, FetchLimits limits);
+
+    struct GroupRequest
+    {
+        Operation operation;
+        std::uint32_t request_id;
+        std::string group;
+        std::string topic;
+        std::uint32_t partition_id;
+        std::optional<std::uint64_t> next_offset; // COMMIT_OFFSET only
+    };
+
+    struct GroupResponse
+    {
+        Operation operation;
+        std::uint32_t request_id;
+        Status status;
+        std::optional<std::uint64_t> next_offset; // Successful CLAIM or COMMIT_OFFSET
+    };
+
+    std::string encodeGroupRequest(const GroupRequest &request);
+    GroupRequest decodeGroupRequest(std::string_view body);
+    std::string encodeGroupResponse(const GroupResponse &response);
+    GroupResponse decodeGroupResponse(std::string_view body);
 }

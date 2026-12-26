@@ -117,7 +117,8 @@ The next fetch offset does not commit consumer progress.
 
 Error responses end after the u16 status. Allowed errors are INVALID_REQUEST
 (1), UNKNOWN_TOPIC (2), IO_ERROR (4), UNKNOWN_PARTITION (5),
-OFFSET_OUT_OF_RANGE (6) and OVERLOADED (7). Group ownership checks remain pending.
+OFFSET_OUT_OF_RANGE (6), OVERLOADED (7) and NOT_OWNER (9). The codec
+recognizes NOT_OWNER ahead of broker-side FETCH authorization.
 
 ### Blocking dispatcher limits (Phase 4.4)
 
@@ -138,12 +139,37 @@ headers, unknown versions or unsupported operations end the connection.
 
 ### Worker overload (Phase 5.5c)
 
-All four operations accept OVERLOADED (7). The eight-byte error body repeats
+All operations accept OVERLOADED (7). The eight-byte error body repeats
 the version, operation and request ID and ends with the u16 status. The
 Reactor sends it when the pool is full or closed, before the handler runs.
 The caller may retry later on the same connection if service resumes.
 Clients do not retry automatically. An IO_ERROR provides no such guarantee
 about whether the operation ran.
+
+### Consumer group bodies (Phase 6.3b)
+
+All three operations use the same six-byte v1 request header and big-endian
+integers. After the header, encode the group and topic as two separate
+u32-length-prefixed strings using the FETCH name rules, then the partition
+ID (u32). Only COMMIT_OFFSET appends a next offset (u64). The maximum body
+size is 528 bytes for CLAIM and RELEASE, or 536 for COMMIT_OFFSET. Connection
+identity comes from the server and has no wire field.
+
+| Operation | Code | Successful response after the eight-byte response header |
+| --- | --- | --- |
+| CLAIM | 5 | Next committed offset (u64), initially zero |
+| COMMIT_OFFSET | 6 | Persisted next offset (u64) |
+| RELEASE | 7 | No additional bytes |
+
+Errors end after the status. All three accept INVALID_REQUEST (1),
+UNKNOWN_TOPIC (2), IO_ERROR (4), UNKNOWN_PARTITION (5) and OVERLOADED (7).
+CLAIM and COMMIT_OFFSET also accept OFFSET_OUT_OF_RANGE (6). CLAIM_CONFLICT
+(8) means another connection owns the requested claim. NOT_OWNER (9) applies
+to COMMIT_OFFSET, RELEASE and FETCH. The decoder rejects extra or missing
+fields, including an offset on an error response.
+
+These codecs are available for testing. The current dispatcher returns
+INVALID_REQUEST for group operations until it receives the connection ID.
 
 ### General v1 contract and planned extensions
 

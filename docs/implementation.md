@@ -119,8 +119,13 @@ commit and restores progress on a new claim. All 25 macOS tests and 31 Linux
 Docker tests (Debug and Release) passed, plus 20 additional broker_offsets
 runs per configuration. TCP clients still use local fetch positions.
 
-Next, add wire codecs for group operations (6.3b), then integrate the
-dispatcher and client APIs. Follow with disconnect and replacement handling
+Increment 6.3b added v1 codecs for CLAIM, COMMIT_OFFSET and RELEASE,
+including claim conflicts and non-owner errors. All 26 macOS tests and 32
+Linux Docker tests (Debug and Release) passed, plus 20 additional group_codec
+runs per configuration. The dispatcher currently rejects group operations.
+
+Next, pass the server-assigned connection ID into dispatch and enable group
+operations (6.3c), then integrate the client APIs. Follow with disconnect and replacement handling
 (6.4) and multi-group replay tests (6.5).
 Measure a baseline before adding batching in Phase 7. Segmentation, sparse
 indexing, retention, cross-request group commit and topic deletion are deferred.
