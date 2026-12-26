@@ -117,7 +117,7 @@ Increment 6.3a connected ConsumerAssignments and OffsetStore to Broker.
 The broker API checks ownership and offset bounds, serializes release with
 commit and restores progress on a new claim. All 25 macOS tests and 31 Linux
 Docker tests (Debug and Release) passed, plus 20 additional broker_offsets
-runs per configuration. TCP clients still use local fetch positions.
+runs per configuration.
 
 Increment 6.3b added v1 codecs for CLAIM, COMMIT_OFFSET and RELEASE,
 including claim conflicts and non-owner errors. All 26 macOS tests and 32
@@ -130,9 +130,14 @@ commits and releases, handoff and restart. All 26 macOS tests and 32 Linux
 Docker tests (Debug and Release) passed. Each configuration also passed five
 extra broker_tcp runs, plus five broker_serve_cli runs per Linux build.
 
-Next, integrate the Consumer API (6.3d). FETCH still accepts explicit offsets
-without a claim. Clients must release claims before disconnecting until
-disconnect and replacement handling (6.4). Multi-group replay tests follow (6.5).
+Increment 6.3d added Consumer claim, commit and release. A claim restores
+the saved offset and TCP FETCH requires ownership. All 26 macOS tests and
+32 Linux Docker tests (Debug and Release) passed. Each configuration passed
+three additional consumer_fetch and broker_tcp runs. Both Linux builds also
+passed three additional broker_serve_cli runs.
+
+Next, handle disconnects and replacement consumers (6.4). Until then, clients
+must explicitly release claims. Multi-group replay tests follow (6.5).
 Measure a baseline before adding batching in Phase 7. Segmentation, sparse
 indexing, retention, cross-request group commit and topic deletion are deferred.
 

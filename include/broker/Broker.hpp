@@ -30,6 +30,7 @@ namespace mq
         // Return the next committed offset, or nullopt if another connection owns the claim.
         [[nodiscard]] std::optional<std::uint64_t> claim(const ConsumerPartition &key,
                                                        std::uint64_t connection_id);
+        [[nodiscard]] bool owns(const ConsumerPartition &key, std::uint64_t connection_id) const;
         // False means the caller does not own this partition in the group.
         [[nodiscard]] bool commitOffset(const ConsumerPartition &key, std::uint64_t connection_id,
                                         std::uint64_t next_offset);

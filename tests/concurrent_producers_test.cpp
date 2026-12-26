@@ -69,6 +69,8 @@ namespace
         for (std::uint32_t partition = 0; partition < partition_count; ++partition)
         {
             mq::Consumer consumer(reader, "audit", "orders", partition);
+            const auto consumer_claim = consumer.claim();
+            assert(consumer_claim.status == mq::Status::Ok);
             for (const auto &[offset, message] : expected[partition])
             {
                 assert(offset == consumer.nextOffset());

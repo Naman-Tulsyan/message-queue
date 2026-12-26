@@ -117,8 +117,8 @@ The next fetch offset does not commit consumer progress.
 
 Error responses end after the u16 status. Allowed errors are INVALID_REQUEST
 (1), UNKNOWN_TOPIC (2), IO_ERROR (4), UNKNOWN_PARTITION (5),
-OFFSET_OUT_OF_RANGE (6), OVERLOADED (7) and NOT_OWNER (9). The codec
-recognizes NOT_OWNER ahead of broker-side FETCH authorization.
+OFFSET_OUT_OF_RANGE (6), OVERLOADED (7) and NOT_OWNER (9). FETCH returns
+NOT_OWNER when the connection lacks the specified group partition claim.
 
 ### Blocking dispatcher limits (Phase 4.4)
 
@@ -172,14 +172,13 @@ fields, including an offset on an error response.
 
 Both server modes use the connection ID supplied by the server. Repeating
 CLAIM on the same connection returns current committed progress. A competing
-connection receives CLAIM_CONFLICT. Only the owner can commit or release.
+connection receives CLAIM_CONFLICT. Only the owner can fetch, commit or release.
 RELEASE preserves committed progress for the next owner.
 
 Committing the current offset again succeeds. Moving backward returns
 INVALID_REQUEST. Advancing past the partition end returns OFFSET_OUT_OF_RANGE.
 An unknown topic or partition returns UNKNOWN_TOPIC or UNKNOWN_PARTITION.
 Clients must explicitly release claims until disconnect cleanup is integrated.
-FETCH ownership validation is pending.
 
 ### General v1 contract and planned extensions
 

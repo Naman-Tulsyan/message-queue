@@ -111,6 +111,11 @@ namespace mq
         return next;
     }
 
+    bool Broker::owns(const ConsumerPartition &key, std::uint64_t connection_id) const
+    {
+        return assignments_.owns(key, connection_id);
+    }
+
     bool Broker::commitOffset(const ConsumerPartition &key, std::uint64_t connection_id,
                               std::uint64_t next_offset)
     {

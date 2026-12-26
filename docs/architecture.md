@@ -142,8 +142,8 @@ No failed publish is automatically retried.
 ## Consumer read position (Phase 4.5c)
 
 [Consumer](../include/clients/Consumer.hpp) borrows a TcpClient and keeps a
-local next fetch offset for one group, topic and partition. The starting
-offset defaults to zero. Calls sharing a connection must be serialized.
+local next fetch offset for one group, topic and partition. A successful
+`claim()` restores the committed offset, initially zero. Calls sharing a connection must be serialized.
 `fetch()` requests one record and reserves 20 bytes of the client's frame
 limit for the response header, count and next offset. `fetch(FetchLimits)`
 accepts tighter byte budgets and explicit record counts. The blocking broker
@@ -153,8 +153,10 @@ The codec checks continuity within the batch. Consumer verifies that the
 first record matches the requested offset, or that an empty response repeats
 that offset. Only a validated success updates the local position. A broker
 error, malformed reply or transport failure leaves it unchanged. Fetching
-does not acknowledge processing. Explicit group operations are available
-through the lower-level TCP client.
+does not acknowledge processing. Call `commit()` after processing everything
+fetched so far. The client checks that the broker echoes the requested next
+offset. Calling `claim()` again resets the cursor to committed progress.
+`release()` gives up ownership without committing.
 
 ## Bounded queue (Phase 5.1)
 
@@ -450,7 +452,12 @@ The request ID correlates replies and can be identical on different connections.
 then passes the key and server-assigned ID to the broker. The claim or commit
 response contains the next committed offset. Release returns only a status.
 Explicit release allows another socket to claim the partition. Automatic
-disconnect cleanup, FETCH authorization and high-level consumer APIs are pending.
+disconnect cleanup is pending.
+
+The dispatcher checks FETCH ownership using the same key and connection ID.
+The assignment lock is released before reading storage. A connection has
+only one request in flight, so its own RELEASE cannot overtake its FETCH.
+Other connections cannot release its claim.
 
 ## Intended system overview
 

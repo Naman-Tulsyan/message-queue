@@ -91,6 +91,8 @@ int main()
         const auto created = mq::decodeResponse(writer.request(create));
         assert(created.status == mq::Status::Ok && created.partition_count == 2);
 
+        const auto consumer_claim = consumer.claim();
+        assert(consumer_claim.status == mq::Status::Ok);
         const auto empty = consumer.fetch();
         assert(empty.status == mq::Status::Ok && empty.records.empty() && consumer.nextOffset() == 0);
         const auto invalid = producer.publish("orders", 2, first);
@@ -111,6 +113,8 @@ int main()
         const auto metadata = mq::decodeResponse(reader.request(query));
         assert(metadata.status == mq::Status::Ok && metadata.partition_count == 2);
         mq::Consumer replay(reader, "replay", "orders", 1);
+        const auto replay_claim = replay.claim();
+        assert(replay_claim.status == mq::Status::Ok);
         expectRecord(replay, 0, first);
         expectRecord(replay, 1, second);
         const auto end = replay.fetch();

@@ -286,8 +286,8 @@ ctest --test-dir build/host -R '^(producer_publish|partition_routing|broker_tcp)
 ## Fetch through the C++ Consumer
 
 Link the `consumer` target. Keep one consumer alive for each partition you
-want to follow. This example starts at offset zero on partition 1 of
-`orders` and prints up to ten records.
+want to follow. This example resumes at the saved position on partition 1
+of `orders` and prints up to ten records.
 
 ```cpp
 #include "clients/Consumer.hpp"
@@ -296,27 +296,44 @@ want to follow. This example starts at offset zero on partition 1 of
 void readOrders(mq::TcpClient &client)
 {
     mq::Consumer consumer(client, "analytics", "orders", 1);
+    const auto claim = consumer.claim();
+    if (claim.status != mq::Status::Ok)
+    {
+        std::cerr << "Claim failed\n";
+        return;
+    }
+
     for (int i = 0; i < 10; ++i)
     {
         const auto result = consumer.fetch();
         if (result.status != mq::Status::Ok)
         {
-            std::cerr << "Fetch failed with status " << static_cast<int>(result.status) << '\n';
-            return;
+            std::cerr << "Fetch failed\n";
+            break;
         }
         if (result.records.empty())
             break;
-        std::cout << result.records.front().message.payload << '\n';
+        if (!(std::cout << result.records.front().message.payload << std::endl))
+            break;
+
+        const auto saved = consumer.commit();
+        if (saved.status != mq::Status::Ok)
+        {
+            std::cerr << "Commit failed\n";
+            break;
+        }
     }
+    const auto released = consumer.release();
+    if (released.status != mq::Status::Ok)
+        std::cerr << "Release failed\n";
 }
 ```
 
-An empty success means the consumer has reached the current end. Poll again
-later to see new records. `nextOffset()` tracks the next **fetch** in memory
-and advances before your application processes the result. To replay, pass
-the desired starting offset as the fifth constructor argument. Group names
-travel with requests. The high-level Consumer still uses local fetch positions.
-Use `TcpClient::request()` with the group codecs for explicit group operations.
+`claim()` loads the group's committed offset (zero for a new group).
+`fetch()` advances the local `nextOffset()`. An empty success means the
+consumer has reached the current end. Call `commit()` only after processing
+**all** records fetched so far. If processing fails, stop and claim again
+to replay from the saved offset. Releasing a claim never commits progress.
 
 Run the consumer and broker integration tests from a configured macOS build.
 
@@ -549,7 +566,7 @@ to process. Fetching alone leaves the committed offset unchanged.
 
 **Release claims before disconnecting.** Automatic cleanup is pending. A
 dropped connection can leave a claim occupied until the broker restarts.
-FETCH still accepts explicit offsets without checking ownership.
+FETCH requires the same connection that claimed the group, topic and partition.
 
 The [TCP integration test](tests/dispatch_test.cpp) uses two live connections
 to check ownership conflicts, release, handoff and resume after restart.

@@ -82,6 +82,9 @@ namespace mq
                 if (request.partition_id >= broker.partitionCount(request.topic))
                     return errorResponse(header, Status::UnknownPartition);
 
+                if (!broker.owns({request.group, request.topic, request.partition_id}, connection_id))
+                    return errorResponse(header, Status::NotOwner);
+
                 FetchResponse response{id, Status::Ok, {}, request.start_offset};
                 try
                 {
