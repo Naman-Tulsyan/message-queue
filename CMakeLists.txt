@@ -67,7 +67,13 @@ set_target_properties(topic topic_test PROPERTIES CXX_EXTENSIONS OFF)
 add_test(NAME topic COMMAND topic_test)
 
 add_library(broker_core src/broker/Broker.cpp)
-target_link_libraries(broker_core PUBLIC topic)
+target_link_libraries(broker_core PUBLIC topic consumer_assignments offset_store)
+
+add_executable(broker_offsets_test tests/broker_offsets_test.cpp)
+target_link_libraries(broker_offsets_test PRIVATE broker_core)
+set_target_properties(broker_offsets_test PROPERTIES CXX_EXTENSIONS OFF)
+add_test(NAME broker_offsets COMMAND broker_offsets_test)
+set_tests_properties(broker_offsets PROPERTIES TIMEOUT 10)
 
 add_executable(broker_test tests/broker_test.cpp)
 target_link_libraries(broker_test PRIVATE broker_core)
@@ -250,6 +256,6 @@ endif()
 # Keep assert checks active even when Release builds define NDEBUG.
 foreach(test_target IN ITEMS record_test record_codec_test append_log_test offset_store_test partition_test topic_test broker_test broker_recovery_test tcp_server_test frame_io_test
                              protocol_codec_test publish_codec_test fetch_codec_test dispatch_test tcp_client_test producer_test consumer_test partition_routing_test
-                             blocking_queue_test thread_pool_test nonblocking_socket_test connection_test consumer_assignments_test)
+                             blocking_queue_test thread_pool_test nonblocking_socket_test connection_test consumer_assignments_test broker_offsets_test)
     target_compile_options(${test_target} PRIVATE -UNDEBUG)
 endforeach()

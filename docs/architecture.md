@@ -399,8 +399,7 @@ This is simple but a slow flush delays other groups. Repeating the current
 offset is a no-op. A lower offset is rejected. Reopening the store replays
 the log, so recovery time and log index memory grow with commit count.
 
-The store is standalone. Later broker integration must check assignment
-ownership and partition bounds. Consumers must commit only after successfully
+Consumers must commit only after successfully
 processing a contiguous prefix. A stored offset alone cannot prove processing.
 
 ## Explicit partition ownership (Phase 6.2)
@@ -416,11 +415,31 @@ analytics connection may claim partition 1. A single connection can hold
 multiple claims. Claims live in memory for the lifetime of the registry.
 Only committed progress belongs in persistent storage.
 
-The registry is standalone. The broker still needs to check partition
-existence and integrate claims, releases and disconnect cleanup. `owns()`
-reports a snapshot. A later commit must keep ownership valid through the
-offset update, since another connection could acquire the partition
-between a separate ownership check and a write.
+## Broker commits and resume (Phase 6.3a)
+
+`Broker` opens `consumer-offsets.dat` alongside the topic metadata log.
+The broker API accepts a group, topic and partition as a `ConsumerPartition`
+and takes the connection ID separately.
+
+- `claim()` checks that the partition exists and that stored progress fits
+  its current end. It returns the next committed offset, initially zero,
+  or an empty optional when another connection holds the claim.
+- `commitOffset()` returns false for a non-owner. An owner may commit up
+  to the end offset, including the position just after the last record.
+  A larger value throws `std::out_of_range`. Moving backwards throws
+  `std::invalid_argument`.
+- `release()` removes the caller's claim and preserves committed progress.
+
+`owns()` alone is a snapshot. The broker holds `consumer_mutex_` across
+the ownership check and the offset flush. Claims and releases take that
+same lock, so a release either follows a completed commit or prevents
+the old owner from committing after reassignment. A slow flush can delay
+other group operations. The registry lock is released before taking the
+consumer lock, and the partition lock is released before persisting offsets.
+The end check remains safe because the log only grows.
+
+The broker API still accepts direct offset-based fetches. Network claims,
+fetch authorization, network commits and disconnect cleanup remain pending.
 
 ## Intended system overview
 

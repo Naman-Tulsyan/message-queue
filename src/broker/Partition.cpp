@@ -23,6 +23,12 @@ namespace mq
         return offset;
     }
 
+    std::uint64_t Partition::nextOffset() const
+    {
+        std::lock_guard lock(mutex_);
+        return log_.nextOffset();
+    }
+
     std::optional<Record> Partition::fetch(std::uint64_t offset) const
     {
         std::lock_guard lock(mutex_);

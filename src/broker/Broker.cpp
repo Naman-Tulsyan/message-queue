@@ -30,7 +30,7 @@ namespace mq
 
     Broker::Broker(std::filesystem::path data_dir, std::uint32_t max_record_bytes)
         : data_dir_(std::move(data_dir)), max_record_bytes_(max_record_bytes),
-          metadata_(metadataPath(data_dir_), metadata_record_bytes)
+          metadata_(metadataPath(data_dir_), metadata_record_bytes), offsets_(data_dir_)
     {
         for (std::uint64_t offset = 0; offset < metadata_.nextOffset(); ++offset)
         {
@@ -97,5 +97,37 @@ namespace mq
                                         std::uint64_t offset) const
     {
         return lookup(name)->fetch(partition_id, offset);
+    }
+
+    std::optional<std::uint64_t> Broker::claim(const ConsumerPartition &key, std::uint64_t connection_id)
+    {
+        const auto topic = lookup(key.topic);
+        std::lock_guard lock(consumer_mutex_);
+        const auto next = offsets_.nextOffset(key.group, key.topic, key.partition);
+        if (next > topic->nextOffset(key.partition))
+            throw std::out_of_range("Committed offset beyond partition end");
+        if (!assignments_.claim(key, connection_id))
+            return std::nullopt;
+        return next;
+    }
+
+    bool Broker::commitOffset(const ConsumerPartition &key, std::uint64_t connection_id,
+                              std::uint64_t next_offset)
+    {
+        // The log only grows. Release the partition lock before the offset store flush.
+        const auto end = lookup(key.topic)->nextOffset(key.partition);
+        std::lock_guard lock(consumer_mutex_);
+        if (!assignments_.owns(key, connection_id))
+            return false;
+        if (next_offset > end)
+            throw std::out_of_range("Cannot commit beyond partition end");
+        offsets_.commit(key.group, key.topic, key.partition, next_offset);
+        return true;
+    }
+
+    bool Broker::release(const ConsumerPartition &key, std::uint64_t connection_id)
+    {
+        std::lock_guard lock(consumer_mutex_);
+        return assignments_.release(key, connection_id);
     }
 }

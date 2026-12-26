@@ -105,7 +105,7 @@ Phase 6 is in progress. Increment 6.1 added a standalone OffsetStore with
 independent progress per group, topic and partition. Tests cover concurrent
 commits, restart, incomplete-tail recovery and invalid entries. All 23 macOS
 tests and 29 Linux Docker tests (Debug and Release) passed, plus 20 additional
-offset_store runs per configuration. The broker and clients do not yet use it.
+offset_store runs per configuration.
 
 Increment 6.2 added standalone ConsumerAssignments for explicit claims,
 ownership checks and owner-only releases. Eight threads competing for one
@@ -113,8 +113,15 @@ partition in the same group produced one winner. All 24 macOS tests and
 30 Linux Docker tests (Debug and Release) passed, plus 20 additional
 consumer_assignments runs per configuration. TCP ownership checks are pending.
 
-Next, implement commit and resume (6.3), disconnect and replacement handling
-(6.4), then multi-group replay tests (6.5).
+Increment 6.3a connected ConsumerAssignments and OffsetStore to Broker.
+The broker API checks ownership and offset bounds, serializes release with
+commit and restores progress on a new claim. All 25 macOS tests and 31 Linux
+Docker tests (Debug and Release) passed, plus 20 additional broker_offsets
+runs per configuration. TCP clients still use local fetch positions.
+
+Next, add wire codecs for group operations (6.3b), then integrate the
+dispatcher and client APIs. Follow with disconnect and replacement handling
+(6.4) and multi-group replay tests (6.5).
 Measure a baseline before adding batching in Phase 7. Segmentation, sparse
 indexing, retention, cross-request group commit and topic deletion are deferred.
 

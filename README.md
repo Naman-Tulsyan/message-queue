@@ -46,7 +46,7 @@ register multiple topics and route messages by name and partition ID.
 The [recovery test](tests/broker_recovery_test.cpp) opens a second broker
 after closing the first and reads existing messages without recreating topics.
 
-Keep `topic-metadata.dat` and the `topics/` tree together in the same data
+Keep `consumer-offsets.dat`, `topic-metadata.dat` and the `topics/` tree together in the same data
 directory. Reopen with a record limit that covers existing messages. For
 logs created before Phase 3.4, register each topic once with its original
 partition count. An absent metadata file starts an empty registry.
@@ -313,8 +313,8 @@ An empty success means the consumer has reached the current end. Poll again
 later to see new records. `nextOffset()` tracks the next **fetch** in memory
 and advances before your application processes the result. To replay, pass
 the desired starting offset as the fifth constructor argument. Group names
-travel with requests. The broker does not yet enforce ownership or persist
-consumer progress.
+travel with requests. The TCP client cannot yet claim partitions or commit
+progress through the wire protocol.
 
 Run the consumer and broker integration tests from a configured macOS build.
 
@@ -497,7 +497,8 @@ See [shutdown behavior](docs/architecture.md#graceful-reactor-shutdown-phase-57)
 [OffsetStore](include/storage/OffsetStore.hpp) tracks the next offset to
 process for each consumer group, topic and partition. After processing
 records 0 through 6, commit 7. Reopening the store restores 7 for that
-group while a new group starts at 0. The store is standalone in Phase 6.1.
+group while a new group starts at 0. The broker opens `consumer-offsets.dat`
+in its data directory and creates it if missing.
 The TCP consumer still tracks its position locally.
 
 Run the [test](tests/offset_store_test.cpp) from the project root on macOS.
@@ -524,6 +525,19 @@ ctest --test-dir build/host -R '^consumer_assignments$' --repeat until-fail:20 -
 
 This standalone test also runs in Docker. The TCP broker does not yet
 enforce claims.
+
+## Test broker commits and resume
+
+The [broker API test](tests/broker_offsets_test.cpp) commits offset 1,
+hands the partition to another connection and fetches record 1. It reopens
+the broker before committing that record and verifies that record 1 replays.
+It also races a commit against release and checks the replacement's offset.
+
+```sh
+cmake -S . -B build/host
+cmake --build build/host --target broker_offsets_test
+ctest --test-dir build/host -R '^broker_offsets$' --repeat until-fail:20 --output-on-failure
+```
 
 ## Start here
 

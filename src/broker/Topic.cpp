@@ -55,6 +55,11 @@ namespace mq
         return partitions_.at(partition_id)->publish(std::move(message));
     }
 
+    std::uint64_t Topic::nextOffset(std::uint32_t partition_id) const
+    {
+        return partitions_.at(partition_id)->nextOffset();
+    }
+
     std::optional<Record> Topic::fetch(std::uint32_t partition_id, std::uint64_t offset) const
     {
         return partitions_.at(partition_id)->fetch(offset);

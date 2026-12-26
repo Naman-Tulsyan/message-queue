@@ -1,6 +1,8 @@
 #pragma once
 
+#include "broker/ConsumerAssignments.hpp"
 #include "broker/Topic.hpp"
+#include "storage/OffsetStore.hpp"
 
 #include <mutex>
 #include <stdexcept>
@@ -25,12 +27,24 @@ namespace mq
         std::optional<Record> fetch(const std::string &name, std::uint32_t partition_id,
                                     std::uint64_t offset) const;
 
+        // Return the next committed offset, or nullopt if another connection owns the claim.
+        [[nodiscard]] std::optional<std::uint64_t> claim(const ConsumerPartition &key,
+                                                       std::uint64_t connection_id);
+        // False means the caller does not own this partition in the group.
+        [[nodiscard]] bool commitOffset(const ConsumerPartition &key, std::uint64_t connection_id,
+                                        std::uint64_t next_offset);
+        [[nodiscard]] bool release(const ConsumerPartition &key, std::uint64_t connection_id);
+
     private:
         std::shared_ptr<Topic> lookup(const std::string &name) const;
 
         std::filesystem::path data_dir_;
         std::uint32_t max_record_bytes_;
         AppendLog metadata_;
+        OffsetStore offsets_;
+        ConsumerAssignments assignments_;
+        // Serialize compound operations spanning assignments and persisted offsets.
+        std::mutex consumer_mutex_;
         std::mutex metadata_mutex_;
         mutable std::mutex mutex_;
         // A null entry reserves the name while the topic opens its logs.
