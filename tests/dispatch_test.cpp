@@ -4,12 +4,14 @@
 #include "protocol/ProtocolCodec.hpp"
 
 #include <cstdio>
+#include <csignal>
+#include <string_view>
 #include <sys/wait.h>
 
 namespace
 {
     // Run the actual executable and read the ephemeral port from its startup line.
-    void session(const char *executable, const fs::path &data, auto run)
+    void withBroker(const char *executable, const char *mode, const fs::path &data, auto run)
     {
         int output[2];
         const auto result = ::pipe(output);
@@ -22,7 +24,7 @@ namespace
             if (::dup2(output[1], STDOUT_FILENO) == -1)
                 ::_exit(1);
             ::close(output[1]);
-            ::execl(executable, executable, "--serve-once", data.c_str(), nullptr);
+            ::execl(executable, executable, mode, data.c_str(), nullptr);
             ::_exit(1);
         }
 
@@ -34,16 +36,56 @@ namespace
         std::fclose(stream);
         assert(fields == 1 && port > 0 && port <= 65535);
 
-        {
-            mq::TcpClient client(static_cast<std::uint16_t>(port));
-            run(client);
-        }
+        run(static_cast<std::uint16_t>(port), pid);
 
         int status{};
         const auto waited = ::waitpid(pid, &status, 0);
         assert(waited == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0);
     }
 
+    void session(const char *executable, const fs::path &data, auto run)
+    {
+        withBroker(executable, "--serve-once", data, [&](std::uint16_t port, pid_t) {
+            mq::TcpClient client(port);
+            run(client);
+        });
+    }
+
+    void testConcurrentServer(const char *executable, const fs::path &data)
+    {
+        const mq::Message message{"order-7", "paid"};
+        withBroker(executable, "--serve", data, [&](std::uint16_t port, pid_t pid) {
+            mq::TcpClient writer(port);
+            const auto create = mq::encodeRequest({mq::Operation::CreateTopic, 1, "orders", 1});
+            const auto created = mq::decodeResponse(writer.request(create));
+            assert(created.status == mq::Status::Ok);
+
+            mq::Producer producer(writer);
+            const auto ack = producer.publish("orders", 0, message);
+            assert(ack.status == mq::Status::Ok && ack.offset == 0);
+
+            // Keep the writer connected while a second socket fetches the record.
+            mq::TcpClient reader(port);
+            mq::Consumer consumer(reader, "audit", "orders", 0);
+            const auto result = consumer.fetch();
+            assert(result.status == mq::Status::Ok && result.records.size() == 1);
+            assert(result.records.front().message.payload == message.payload);
+            const auto sent = ::kill(pid, SIGINT);
+            assert(sent == 0);
+        });
+
+        withBroker(executable, "--serve", data, [&](std::uint16_t port, pid_t pid) {
+            mq::TcpClient reader(port);
+            mq::Consumer replay(reader, "replay", "orders", 0);
+            const auto result = replay.fetch();
+            assert(result.status == mq::Status::Ok && result.records.size() == 1);
+            const auto &record = result.records.front();
+            assert(record.offset == 0 && record.message.key == message.key);
+            assert(record.message.payload == message.payload);
+            const auto sent = ::kill(pid, SIGTERM);
+            assert(sent == 0);
+        });
+    }
 }
 
 int main(int argc, char **argv)
@@ -51,8 +93,13 @@ int main(int argc, char **argv)
     using namespace std::string_literals;
     using mq::Operation;
     using mq::Status;
-    assert(argc == 2);
     TestDirectory temp;
+    if (argc == 3 && std::string_view(argv[2]) == "--serve")
+    {
+        testConcurrentServer(argv[1], temp.path);
+        return 0;
+    }
+    assert(argc == 2);
     const mq::PublishLimits publish_limits{1024, 2, 128};
     const mq::Message message{"k", "a\0b"s};
 

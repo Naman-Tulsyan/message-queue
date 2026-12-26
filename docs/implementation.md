@@ -37,7 +37,7 @@ metadata discovery and stable key routing. All eighteen tests passed on
 macOS and in Linux Docker (Debug and Release), including keyed publishing
 across a broker restart. The server still handles one client at a time.
 
-Phase 5 is in progress. Increment 5.1 added a standalone bounded FIFO queue
+Phase 5 Reactor and concurrency verified. Increment 5.1 added a standalone bounded FIFO queue
 with blocking and try operations, shutdown and draining. Increment 5.2 added
 a fixed worker pool using that queue. Increment 5.3 added opt-in non-blocking
 accept, receive and send operations. All 21 tests passed on macOS and in Linux
@@ -91,8 +91,15 @@ reply draining before worker shutdown. Tests covered a request already
 dispatched, a full response queue, an incomplete frame and a slow reader.
 All 27 Linux tests passed in Docker Debug and Release. Both event_loop_clients
 and broker_reactor passed 10 additional runs per build. All 22 portable
-tests passed on macOS. A Reactor mode for the executable remains pending.
-Phases 6–8 have not started.
+tests passed on macOS.
+
+Increment 5.8 added Linux `broker --serve DATA_DIR` with SIGINT and SIGTERM
+shutdown. The executable test published and fetched over separate connections,
+checked normal exit on both signals and verified replay after restart. All
+28 Linux tests passed in Docker Debug and Release, plus 20 additional
+broker_serve_cli runs per build. All 22 portable tests passed on macOS.
+A separate Docker stop check with `--init` verified exit code 0.
+Phase 5 is complete. Phases 6–8 have not started.
 
 Follow the dependencies below. Each phase is split into small, testable increments; do not implement a whole phase in one response unless the owner explicitly requests it. Start with a working storage engine, then broker core, then network. Every increment must compile/test before progressing.
 

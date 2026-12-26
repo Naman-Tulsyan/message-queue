@@ -173,10 +173,47 @@ for plain-text netcat input. The broker supports topic creation, metadata
 lookup, one message per publish and at most one record per fetch. The group
 field is parsed but ownership and committed offsets are still pending.
 
+## Run the concurrent Linux broker
+
+From a macOS terminal at the project root, use the Docker image built above.
+The named volume keeps the broker data across container restarts. Use only
+one broker process per data directory.
+
+```sh
+docker run --rm --init -it --name mq-server --network none \
+  -v "$PWD:/workspace:ro" -v mq-server-data:/data message-queue-dev sh -ec '
+  cmake -S . -B /tmp/build
+  cmake --build /tmp/build --target broker --parallel 4
+  exec /tmp/build/broker --serve /data
+'
+```
+
+The broker prints its loopback port and keeps accepting clients until
+shutdown. In another terminal, use `docker exec -it mq-server bash` to run
+your C++ clients inside the same container. Use the printed port. The
+protocol is binary, so plain text from netcat will not publish a message.
+
+Press Ctrl+C in the first terminal for SIGINT, or run
+`docker stop --time 30 mq-server` from another terminal for SIGTERM.
+The broker allows five seconds for pending replies and then joins workers.
+Docker can force termination if its own stop timeout expires.
+
+To test both signals automatically, run the following command from the
+project root. The test starts its own broker with temporary storage, uses
+separate producer and consumer sockets and checks replay after restart.
+
+```sh
+docker run --rm --network none -v "$PWD:/workspace:ro" message-queue-dev sh -ec '
+  cmake -S . -B /tmp/build
+  cmake --build /tmp/build --target dispatch_test --parallel 4
+  ctest --test-dir /tmp/build -R "^broker_serve_cli$" --output-on-failure
+'
+```
+
 ## Use the blocking C++ client
 
 Link the `tcp_client` CMake target. Pass the port printed by
-`broker --serve-once` to the client. Run both in the same loopback environment.
+`broker --serve-once` or Linux `broker --serve` to the client. Run both in the same loopback environment.
 This example looks up a topic on an existing broker.
 
 ```cpp
@@ -326,7 +363,7 @@ cmake --build build/host --target nonblocking_socket_test
 ctest --test-dir build/host -R '^nonblocking_socket$' --output-on-failure
 ```
 
-The new socket mode is opt-in. Both executable modes still use blocking I/O.
+Linux `--serve` uses non-blocking sockets. The two single-client modes use blocking I/O.
 
 ## Test Linux epoll readiness
 
@@ -344,7 +381,6 @@ docker run --rm --network none -v "$PWD:/workspace:ro" message-queue-dev sh -ec 
 The [test](tests/epoll_test.cpp) opens two loopback connections inside
 the container. It leaves one idle and checks read, write and half-close
 notifications for the other. No separate client or published port is needed.
-The broker executable still runs in blocking mode.
 
 ## Test non-blocking connection state
 

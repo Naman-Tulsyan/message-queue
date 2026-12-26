@@ -98,7 +98,7 @@ and sends the response before reading again. The dispatcher works on frame
 bodies and has no socket state. It checks the common header, selects the
 operation codec, calls the broker and encodes a response with the same ID.
 The server handles one connection and runs disk I/O on the calling thread.
-The executable still needs integration with the Reactor and worker pool.
+Linux `--serve` uses the same dispatcher on worker threads.
 
 ## Blocking TCP client (Phase 4.5a)
 
@@ -206,7 +206,7 @@ Keep captured objects alive until their tasks finish.
 OS-selected port. The implementation uses `fcntl` to preserve existing
 flags and set `O_NONBLOCK` on both the listener and each accepted socket.
 On Linux, accepted sockets do not inherit that flag. The default mode stays
-blocking for existing clients, FrameIO and the broker executable.
+blocking for existing clients, FrameIO and the single-client CLI modes.
 
 | Operation | Progress | Would block |
 | --- | --- | --- |
@@ -371,8 +371,20 @@ deadline does not cancel storage operations or bound the worker join.
 An unanswered publish may already have been applied.
 
 The destructor releases workers if the caller only used `runOnce()` and
-stopped processing events. Use `run()` for reply draining. The broker
-executable still uses the blocking path.
+stopped processing events. Use `run()` for reply draining.
+
+## Concurrent Linux executable (Phase 5.8)
+
+`broker --serve DATA_DIR` selects a free IPv4 loopback port. The main thread
+runs the Reactor. Four workers share a task queue and a response queue with
+64 slots each. These are initial defaults for the learning project.
+
+Before creating workers, the main thread blocks SIGINT and SIGTERM. New
+threads inherit that mask. A dedicated thread consumes either signal with
+`sigwait()` and requests a stop in normal thread context. The stop callback
+wakes epoll through eventfd. If the Reactor throws, the main thread sends
+SIGTERM to the waiting thread so it can also exit. A completed shutdown
+returns exit code 0. A drain timeout or server error returns 1.
 
 ## Intended system overview
 
