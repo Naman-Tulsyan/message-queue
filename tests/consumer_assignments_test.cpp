@@ -41,13 +41,20 @@ namespace
         const auto a = assignments.claim(orders, first);
         const auto b = assignments.claim(other_group, second);
         const auto c = assignments.claim(other_topic, first);
-        const auto d = assignments.claim(other_partition, second);
+        const auto d = assignments.claim(other_partition, first);
         assert(a && b && c && d);
 
         const auto released = assignments.release(orders, first);
         assert(released && assignments.owns(other_group, second));
         assert(assignments.owns(other_topic, first));
-        assert(assignments.owns(other_partition, second));
+        assert(assignments.owns(other_partition, first));
+
+        assignments.releaseAll(first);
+        assert(!assignments.owns(other_topic, first) && !assignments.owns(other_partition, first));
+        assert(assignments.owns(other_group, second));
+        const auto replacement = assignments.claim(other_topic, second);
+        assignments.releaseAll(first);
+        assert(replacement && assignments.owns(other_topic, second));
     }
 
     void testConcurrentClaim()

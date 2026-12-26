@@ -189,7 +189,8 @@ namespace
 
     void testWorkerReplies()
     {
-        mq::EventLoop loop(0, 8, 3);
+        std::vector<std::uint64_t> disconnected;
+        mq::EventLoop loop(0, 8, 3, [&](std::uint64_t id) { disconnected.push_back(id); });
         const int old = connectClient(loop);
         sendBytes(old, "\0\0\0\1a"s);
         const auto old_id = expectRequest(loop, "a");
@@ -198,6 +199,7 @@ namespace
         step(loop);
         assert(loop.connectionCount() == 0);
 
+        assert(disconnected.size() == 1 && disconnected.front() == old_id);
         const int first = connectClient(loop);
         const int second = connectClient(loop);
         sendBytes(first, "\0\0\0\1b"s);
@@ -220,6 +222,7 @@ namespace
         done.get(); // All three notifications are pending in one eventfd counter.
 
         step(loop); // Drain the batch and enable EPOLLOUT for the two live clients.
+        assert(disconnected.size() == 2 && disconnected.back() == old_id);
         step(loop); // Flush the replies.
         expectReply(first, 'B');
         expectReply(second, 'C');

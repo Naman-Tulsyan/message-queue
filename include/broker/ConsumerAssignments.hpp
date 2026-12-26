@@ -27,6 +27,8 @@ namespace mq
         [[nodiscard]] bool owns(const ConsumerPartition &key, std::uint64_t connection_id) const;
         [[nodiscard]] bool release(const ConsumerPartition &key, std::uint64_t connection_id);
 
+        void releaseAll(std::uint64_t connection_id);
+
     private:
         mutable std::mutex mutex_;
         std::map<ConsumerPartition, std::uint64_t> owners_;

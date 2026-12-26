@@ -564,18 +564,23 @@ three on the same TCP connection. Claim returns the next committed offset.
 After successfully processing a contiguous range, commit the next offset
 to process. Fetching alone leaves the committed offset unchanged.
 
-**Release claims before disconnecting.** Automatic cleanup is pending. A
-dropped connection can leave a claim occupied until the broker restarts.
-FETCH requires the same connection that claimed the group, topic and partition.
+FETCH requires the connection that claimed the group, topic and partition.
+Use `release()` for a planned handoff. If the connection drops, the Linux
+broker releases all its claims when it detects the disconnect. A replacement
+may briefly see `ClaimConflict` and can retry `claim()`. It resumes at the
+last committed offset, so previously fetched records can be delivered again.
 
 The [TCP integration test](tests/dispatch_test.cpp) uses two live connections
 to check ownership conflicts, release, handoff and resume after restart.
+The [Reactor test](tests/broker_server_test.cpp) disconnects an owner after
+committing one record and reading another. A standby consumer claims the
+partition on the running broker and receives the second record again.
 
 ```sh
 docker run --rm --network none -v "$PWD:/workspace:ro" message-queue-dev sh -ec '
   cmake -S . -B /tmp/build
-  cmake --build /tmp/build --target dispatch_test --parallel 4
-  ctest --test-dir /tmp/build -R "^(broker_tcp|broker_serve_cli)$" --output-on-failure
+  cmake --build /tmp/build --target dispatch_test broker_server_test --parallel 4
+  ctest --test-dir /tmp/build -R "^(broker_tcp|broker_serve_cli|broker_reactor)$" --output-on-failure
 '
 ```
 

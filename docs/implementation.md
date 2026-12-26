@@ -136,8 +136,14 @@ the saved offset and TCP FETCH requires ownership. All 26 macOS tests and
 three additional consumer_fetch and broker_tcp runs. Both Linux builds also
 passed three additional broker_serve_cli runs.
 
-Next, handle disconnects and replacement consumers (6.4). Until then, clients
-must explicitly release claims. Multi-group replay tests follow (6.5).
+Increment 6.4 releases a disconnected connection's claims and repeats cleanup
+on late replies. A standby consumer resumed on the running broker and replayed
+the uncommitted record. All 26 macOS tests and 32 Linux Docker tests (Debug
+and Release) passed. Each configuration passed ten additional runs of
+consumer_assignments and broker_offsets. Both Linux builds also passed ten
+additional runs of event_loop_clients and broker_reactor.
+
+Next, verify concurrent partition consumption and independent group replay (6.5).
 Measure a baseline before adding batching in Phase 7. Segmentation, sparse
 indexing, retention, cross-request group commit and topic deletion are deferred.
 

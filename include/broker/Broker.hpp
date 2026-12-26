@@ -36,6 +36,8 @@ namespace mq
                                         std::uint64_t next_offset);
         [[nodiscard]] bool release(const ConsumerPartition &key, std::uint64_t connection_id);
 
+        void releaseAll(std::uint64_t connection_id);
+
     private:
         std::shared_ptr<Topic> lookup(const std::string &name) const;
 

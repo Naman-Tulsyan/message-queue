@@ -415,7 +415,7 @@ repeat its claim. Only that owner can release it.
 
 For example, analytics and email may each own orders partition 0. Another
 analytics connection may claim partition 1. A single connection can hold
-multiple claims. Claims live in memory for the lifetime of the registry.
+multiple claims. Claims live in memory until release or disconnect.
 Only committed progress belongs in persistent storage.
 
 ## Broker commits and resume (Phase 6.3a)
@@ -434,7 +434,7 @@ and takes the connection ID separately.
 - `release()` removes the caller's claim and preserves committed progress.
 
 `owns()` alone is a snapshot. The broker holds `consumer_mutex_` across
-the ownership check and the offset flush. Claims and releases take that
+the ownership check and the offset flush. Claims and explicit releases take that
 same lock, so a release either follows a completed commit or prevents
 the old owner from committing after reassignment. A slow flush can delay
 other group operations. The registry lock is released before taking the
@@ -451,13 +451,30 @@ The request ID correlates replies and can be identical on different connections.
 `executeGroup()` decodes the group request, checks the topic and partition,
 then passes the key and server-assigned ID to the broker. The claim or commit
 response contains the next committed offset. Release returns only a status.
-Explicit release allows another socket to claim the partition. Automatic
-disconnect cleanup is pending.
+Explicit release allows another socket to claim the partition.
 
 The dispatcher checks FETCH ownership using the same key and connection ID.
 The assignment lock is released before reading storage. A connection has
 only one request in flight, so its own RELEASE cannot overtake its FETCH.
 Other connections cannot release its claim.
+
+## Disconnect and replacement (Phase 6.4)
+
+When the Reactor closes a socket, BrokerServer's disconnect callback calls
+`Broker::releaseAll(id)`. It scans the assignment map under its mutex and
+removes claims owned by that connection ID. This costs one scan per disconnect
+and avoids maintaining a second index. Saved offsets stay intact.
+
+A worker can finish a queued CLAIM after the socket has gone away. When
+the Reactor drains a reply for a missing socket, it runs cleanup again.
+Connection IDs are never reused, so repeated cleanup cannot remove a new
+owner's claims. A replacement can retry a conflict during this interval.
+
+Cleanup never takes the consumer mutex or waits for an offset flush. If a
+commit already passed its ownership check, it holds the consumer mutex until
+the flush finishes. A replacement must acquire that mutex before reading
+the saved offset. If cleanup wins the ownership check, the old commit fails
+with NOT_OWNER. A lost reply alone cannot tell the client which outcome occurred.
 
 ## Intended system overview
 

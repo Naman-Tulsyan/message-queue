@@ -66,7 +66,7 @@ namespace
         assert(end == 2 && independent == 0);
     }
 
-    void testCommitRacingWithRelease()
+    void testCommitRacingWithRelease(bool disconnect)
     {
         TestDirectory temp;
         mq::Broker broker(temp.path, 128);
@@ -82,12 +82,20 @@ namespace
             committed = broker.commitOffset(orders, first, 1);
         });
         ready.arrive_and_wait();
-        const auto released = broker.release(orders, first);
+        if (disconnect)
+            broker.releaseAll(first);
+        else
+        {
+            const auto released = broker.release(orders, first);
+            assert(released);
+        }
         const auto resume = broker.claim(orders, replacement);
         worker.join();
 
-        // Either the old commit finished before release, or it was rejected.
-        assert(released && resume == (committed ? 1u : 0u));
+        // An authorized commit must finish before the replacement reads progress.
+        assert(resume == (committed ? 1u : 0u));
+        const auto stale = broker.commitOffset(orders, first, 1);
+        assert(!stale);
         const auto repeated = broker.claim(orders, replacement);
         assert(repeated == resume);
     }
@@ -96,5 +104,6 @@ namespace
 int main()
 {
     testCommitAndReplay();
-    testCommitRacingWithRelease();
+    testCommitRacingWithRelease(false);
+    testCommitRacingWithRelease(true);
 }

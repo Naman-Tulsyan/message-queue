@@ -4,6 +4,7 @@
 #include "network/Connection.hpp"
 #include "network/Epoll.hpp"
 
+#include <functional>
 #include <unordered_map>
 #include <vector>
 
@@ -19,7 +20,10 @@ namespace mq
             std::string body;
         };
 
-        EventLoop(std::uint16_t port, std::uint32_t max_body_bytes, std::size_t response_capacity = 64);
+        // Cleanup must be idempotent. A late worker reply can trigger it again.
+        using DisconnectHandler = std::function<void(std::uint64_t)>;
+        EventLoop(std::uint16_t port, std::uint32_t max_body_bytes, std::size_t response_capacity = 64,
+                  DisconnectHandler on_disconnect = {});
         std::uint16_t port() const noexcept { return listener_.port(); }
         std::uint32_t maxBodyBytes() const noexcept { return max_body_bytes_; }
         void closeConnection(std::uint64_t id);
@@ -41,6 +45,7 @@ namespace mq
         ResponseQueue responses_;
         Epoll poller_;
         std::uint32_t max_body_bytes_;
+        DisconnectHandler on_disconnect_;
         std::uint64_t next_id_ = 2; // IDs 0 and 1 belong to the listener and response queue.
         std::unordered_map<std::uint64_t, Connection> connections_;
     };

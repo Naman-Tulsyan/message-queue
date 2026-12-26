@@ -19,6 +19,14 @@ namespace mq
         return it != owners_.end() && it->second == connection_id;
     }
 
+    void ConsumerAssignments::releaseAll(std::uint64_t connection_id)
+    {
+        std::lock_guard lock(mutex_);
+        std::erase_if(owners_, [connection_id](const auto &entry) {
+            return entry.second == connection_id;
+        });
+    }
+
     bool ConsumerAssignments::release(const ConsumerPartition &key, std::uint64_t connection_id)
     {
         validateConsumerNames(key.group, key.topic);

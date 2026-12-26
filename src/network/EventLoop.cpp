@@ -42,9 +42,10 @@ namespace mq
         }
     }
 
-    EventLoop::EventLoop(std::uint16_t port, std::uint32_t max_body_bytes, std::size_t response_capacity)
+    EventLoop::EventLoop(std::uint16_t port, std::uint32_t max_body_bytes, std::size_t response_capacity,
+                         DisconnectHandler on_disconnect)
         : listener_(port, SocketMode::NonBlocking), responses_(response_capacity, max_body_bytes),
-          max_body_bytes_(max_body_bytes)
+          max_body_bytes_(max_body_bytes), on_disconnect_(std::move(on_disconnect))
     {
         poller_.add(listener_.nativeHandle(), listener_id, EPOLLIN); // TCP server socket
         poller_.add(responses_.nativeHandle(), response_id, EPOLLIN); // Response queue notification
@@ -87,7 +88,11 @@ namespace mq
                 if (event.events & (EPOLLERR | EPOLLHUP))
                     throw std::runtime_error("Response notification failed");
                 for (auto &response : responses_.drain())
-                    queueResponse(response.connection_id, std::move(response.body));
+                {
+                    // A queued CLAIM can run after its socket was removed.
+                    if (!queueResponse(response.connection_id, std::move(response.body)) && on_disconnect_)
+                        on_disconnect_(response.connection_id);
+                }
                 continue;
             }
 
@@ -130,8 +135,12 @@ namespace mq
         listener_.close();
         // Closing the sole descriptor also removes it from epoll. Only sockets
         // awaiting a worker reply or finishing a write still need service.
-        std::erase_if(connections_, [](const auto &entry) {
-            return entry.second.state() == Connection::State::Reading;
+        std::erase_if(connections_, [this](const auto &entry) {
+            if (entry.second.state() != Connection::State::Reading)
+                return false;
+            if (on_disconnect_)
+                on_disconnect_(entry.first);
+            return true;
         });
 
         while (!connections_.empty())
@@ -139,7 +148,8 @@ namespace mq
             const auto remaining = ceil<milliseconds>(deadline - steady_clock::now());
             if (remaining.count() <= 0)
             {
-                connections_.clear();
+                while (!connections_.empty())
+                    closeConnection(connections_.begin()->first);
                 return false;
             }
             (void)runOnce(static_cast<int>(remaining.count()));
@@ -154,6 +164,8 @@ namespace mq
             return;
         poller_.remove(it->second.nativeHandle());
         connections_.erase(it);
+        if (on_disconnect_)
+            on_disconnect_(id);
     }
 
     bool EventLoop::queueResponse(std::uint64_t id, std::string body)

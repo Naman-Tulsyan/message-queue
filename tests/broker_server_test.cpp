@@ -3,6 +3,7 @@
 #include "clients/Producer.hpp"
 #include "network/BrokerServer.hpp"
 
+#include <chrono>
 #include <netinet/in.h>
 #include <sys/socket.h>
 #include <system_error>
@@ -104,6 +105,32 @@ int main()
         const auto next = producer.publish("orders", 1, second);
         assert(next.status == mq::Status::Ok && next.offset == 1);
         expectRecord(consumer, 1, second);
+    });
+
+    // Recover on the same running broker without an explicit RELEASE.
+    session(temp.path, [&](std::uint16_t port) {
+        mq::TcpClient standby(port);
+        mq::Consumer replacement(standby, "analytics", "orders", 1);
+        {
+            mq::TcpClient reader(port);
+            mq::Consumer owner(reader, "analytics", "orders", 1);
+            const auto start = owner.claim();
+            assert(start.status == mq::Status::Ok && start.next_offset == 0);
+            expectRecord(owner, 0, first);
+            const auto saved = owner.commit();
+            assert(saved.status == mq::Status::Ok && saved.next_offset == 1);
+            expectRecord(owner, 1, second); // Processed but never committed.
+            const auto conflict = replacement.claim();
+            assert(conflict.status == mq::Status::ClaimConflict);
+        }
+
+        // The standby socket may become readable before epoll reports the old EOF.
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+        auto resume = replacement.claim();
+        while (resume.status == mq::Status::ClaimConflict && std::chrono::steady_clock::now() < deadline)
+            resume = replacement.claim();
+        assert(resume.status == mq::Status::Ok && resume.next_offset == 1);
+        expectRecord(replacement, 1, second);
     });
 
     // Reopen the same logs through a fresh server and fresh TCP connections.

@@ -130,6 +130,13 @@ namespace mq
         return true;
     }
 
+    void Broker::releaseAll(std::uint64_t connection_id)
+    {
+        // The Reactor need not wait for a disk flush. A replacement claim still
+        // takes consumer_mutex_ and therefore waits for any authorized commit.
+        assignments_.releaseAll(connection_id);
+    }
+
     bool Broker::release(const ConsumerPartition &key, std::uint64_t connection_id)
     {
         std::lock_guard lock(consumer_mutex_);

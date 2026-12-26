@@ -178,7 +178,10 @@ RELEASE preserves committed progress for the next owner.
 Committing the current offset again succeeds. Moving backward returns
 INVALID_REQUEST. Advancing past the partition end returns OFFSET_OUT_OF_RANGE.
 An unknown topic or partition returns UNKNOWN_TOPIC or UNKNOWN_PARTITION.
-Clients must explicitly release claims until disconnect cleanup is integrated.
+RELEASE gives up one claim. When the server detects a disconnect it removes
+all claims for that connection. A replacement may receive CLAIM_CONFLICT
+until cleanup completes. If a commit reply was lost, use the next successful
+CLAIM response to determine which offset the broker saved.
 
 ### General v1 contract and planned extensions
 
