@@ -8,7 +8,45 @@ namespace mq
 {
     namespace
     {
-        std::string execute(Broker &broker, RequestHeader header, std::string_view body, DispatchLimits limits)
+        std::string executeGroup(Broker &broker, std::uint64_t connection_id, RequestHeader header,
+                                 std::string_view body)
+        {
+            const auto request = decodeGroupRequest(body);
+            const ConsumerPartition key{request.group, request.topic, request.partition_id};
+            // Missing topics propagate to dispatch. Check the partition before interpreting
+            // an out-of-range offset from claim or commit.
+            if (key.partition >= broker.partitionCount(key.topic))
+                return errorResponse(header, Status::UnknownPartition);
+
+            if (header.operation == Operation::Release)
+            {
+                if (!broker.release(key, connection_id))
+                    return errorResponse(header, Status::NotOwner);
+                return encodeGroupResponse({header.operation, header.request_id, Status::Ok, {}});
+            }
+
+            try
+            {
+                if (header.operation == Operation::Claim)
+                {
+                    const auto next = broker.claim(key, connection_id);
+                    if (!next)
+                        return errorResponse(header, Status::ClaimConflict);
+                    return encodeGroupResponse({header.operation, header.request_id, Status::Ok, next});
+                }
+
+                if (!broker.commitOffset(key, connection_id, *request.next_offset))
+                    return errorResponse(header, Status::NotOwner);
+                return encodeGroupResponse({header.operation, header.request_id, Status::Ok, request.next_offset});
+            }
+            catch (const std::out_of_range &)
+            {
+                return errorResponse(header, Status::OffsetOutOfRange);
+            }
+        }
+
+        std::string execute(Broker &broker, std::uint64_t connection_id, RequestHeader header,
+                            std::string_view body, DispatchLimits limits)
         {
             const auto id = header.request_id;
             switch (header.operation)
@@ -63,14 +101,13 @@ namespace mq
             case Operation::Claim:
             case Operation::CommitOffset:
             case Operation::Release:
-                // Dispatch needs the server-assigned connection ID before enabling claims.
-                return errorResponse(header, Status::InvalidRequest);
+                return executeGroup(broker, connection_id, header, body);
             }
             throw std::invalid_argument("Unsupported operation");
         }
     }
 
-    std::string dispatch(Broker &broker, std::string_view body, DispatchLimits limits)
+    std::string dispatch(Broker &broker, std::uint64_t connection_id, std::string_view body, DispatchLimits limits)
     {
         if (limits.max_body_bytes < 44 || limits.max_record_bytes < 28)
             throw std::invalid_argument("Invalid dispatch limits");
@@ -80,7 +117,7 @@ namespace mq
             return errorResponse(header, Status::InvalidRequest);
         try
         {
-            return execute(broker, header, body, limits);
+            return execute(broker, connection_id, header, body, limits);
         }
         catch (const TopicExists &)
         {

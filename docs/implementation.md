@@ -111,7 +111,7 @@ Increment 6.2 added standalone ConsumerAssignments for explicit claims,
 ownership checks and owner-only releases. Eight threads competing for one
 partition in the same group produced one winner. All 24 macOS tests and
 30 Linux Docker tests (Debug and Release) passed, plus 20 additional
-consumer_assignments runs per configuration. TCP ownership checks are pending.
+consumer_assignments runs per configuration.
 
 Increment 6.3a connected ConsumerAssignments and OffsetStore to Broker.
 The broker API checks ownership and offset bounds, serializes release with
@@ -122,11 +122,17 @@ runs per configuration. TCP clients still use local fetch positions.
 Increment 6.3b added v1 codecs for CLAIM, COMMIT_OFFSET and RELEASE,
 including claim conflicts and non-owner errors. All 26 macOS tests and 32
 Linux Docker tests (Debug and Release) passed, plus 20 additional group_codec
-runs per configuration. The dispatcher currently rejects group operations.
+runs per configuration.
 
-Next, pass the server-assigned connection ID into dispatch and enable group
-operations (6.3c), then integrate the client APIs. Follow with disconnect and replacement handling
-(6.4) and multi-group replay tests (6.5).
+Increment 6.3c enabled CLAIM, COMMIT_OFFSET and RELEASE over TCP using the
+server-assigned connection ID. Tests cover competing connections, owner-only
+commits and releases, handoff and restart. All 26 macOS tests and 32 Linux
+Docker tests (Debug and Release) passed. Each configuration also passed five
+extra broker_tcp runs, plus five broker_serve_cli runs per Linux build.
+
+Next, integrate the Consumer API (6.3d). FETCH still accepts explicit offsets
+without a claim. Clients must release claims before disconnecting until
+disconnect and replacement handling (6.4). Multi-group replay tests follow (6.5).
 Measure a baseline before adding batching in Phase 7. Segmentation, sparse
 indexing, retention, cross-request group commit and topic deletion are deferred.
 

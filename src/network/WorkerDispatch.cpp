@@ -32,7 +32,7 @@ namespace mq
                 std::string reply;
                 try
                 {
-                    reply = handler(body);
+                    reply = handler(id, body);
                     validateResponseHeader(reply, header);
                     if (reply.size() > limit)
                         throw std::length_error("Response exceeds frame limit");

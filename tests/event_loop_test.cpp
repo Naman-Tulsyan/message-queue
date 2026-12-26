@@ -126,7 +126,7 @@ namespace
         mq::ThreadPool pool(1, 1);
         const int client = connectClient(loop);
         const int bad = connectClient(loop);
-        const mq::RequestHandler handler = [reactor](std::string_view bytes) {
+        const mq::RequestHandler handler = [reactor](std::uint64_t, std::string_view bytes) {
             assert(std::this_thread::get_id() != reactor);
             const auto request = mq::decodeRequest(bytes);
             if (request.request_id == 3)

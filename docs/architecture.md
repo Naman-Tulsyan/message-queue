@@ -153,7 +153,8 @@ The codec checks continuity within the batch. Consumer verifies that the
 first record matches the requested offset, or that an empty response repeats
 that offset. Only a validated success updates the local position. A broker
 error, malformed reply or transport failure leaves it unchanged. Fetching
-does not acknowledge processing. Group claims and commits remain in Phase 6.
+does not acknowledge processing. Explicit group operations are available
+through the lower-level TCP client.
 
 ## Bounded queue (Phase 5.1)
 
@@ -322,7 +323,7 @@ Call [dispatchOnce](../src/network/WorkerDispatch.cpp) repeatedly on the
 Reactor thread. It calls `EventLoop::runOnce()` and checks each request's
 common header. An invalid header closes that connection. Each task owns
 its frame body, connection ID, decoded header and a copy of the handler.
-The handler receives a temporary view of the body. Any shared resources
+The handler receives the connection ID and a temporary view of the body. Any shared resources
 it captures must be safe for concurrent access and outlive the pool's tasks.
 
 `ThreadPool::trySubmit()` either accepts the task or returns immediately
@@ -438,8 +439,18 @@ other group operations. The registry lock is released before taking the
 consumer lock, and the partition lock is released before persisting offsets.
 The end check remains safe because the log only grows.
 
-The broker API still accepts direct offset-based fetches. Network claims,
-fetch authorization, network commits and disconnect cleanup remain pending.
+## Consumer group dispatch over TCP (Phase 6.3c)
+
+The Reactor assigns a stable connection ID. The worker passes it alongside
+the request body to the BrokerServer handler and then to `dispatch()`.
+The blocking `--serve-once` process uses one fixed ID for its only connection.
+The request ID correlates replies and can be identical on different connections.
+
+`executeGroup()` decodes the group request, checks the topic and partition,
+then passes the key and server-assigned ID to the broker. The claim or commit
+response contains the next committed offset. Release returns only a status.
+Explicit release allows another socket to claim the partition. Automatic
+disconnect cleanup, FETCH authorization and high-level consumer APIs are pending.
 
 ## Intended system overview
 

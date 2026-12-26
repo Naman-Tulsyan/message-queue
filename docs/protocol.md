@@ -168,8 +168,18 @@ CLAIM and COMMIT_OFFSET also accept OFFSET_OUT_OF_RANGE (6). CLAIM_CONFLICT
 to COMMIT_OFFSET, RELEASE and FETCH. The decoder rejects extra or missing
 fields, including an offset on an error response.
 
-These codecs are available for testing. The current dispatcher returns
-INVALID_REQUEST for group operations until it receives the connection ID.
+### Consumer group dispatch (Phase 6.3c)
+
+Both server modes use the connection ID supplied by the server. Repeating
+CLAIM on the same connection returns current committed progress. A competing
+connection receives CLAIM_CONFLICT. Only the owner can commit or release.
+RELEASE preserves committed progress for the next owner.
+
+Committing the current offset again succeeds. Moving backward returns
+INVALID_REQUEST. Advancing past the partition end returns OFFSET_OUT_OF_RANGE.
+An unknown topic or partition returns UNKNOWN_TOPIC or UNKNOWN_PARTITION.
+Clients must explicitly release claims until disconnect cleanup is integrated.
+FETCH ownership validation is pending.
 
 ### General v1 contract and planned extensions
 

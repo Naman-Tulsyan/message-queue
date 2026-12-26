@@ -51,8 +51,21 @@ namespace
         });
     }
 
+    mq::GroupResponse groupRequest(mq::TcpClient &client, const mq::GroupRequest &request)
+    {
+        const auto reply = client.request(mq::encodeGroupRequest(request));
+        const auto result = mq::decodeGroupResponse(reply);
+        assert(result.operation == request.operation && result.request_id == request.request_id);
+        return result;
+    }
+
     void testConcurrentServer(const char *executable, const fs::path &data)
     {
+        using mq::Operation;
+        using mq::Status;
+        const mq::GroupRequest claim{Operation::Claim, 10, "audit", "orders", 0, {}};
+        const mq::GroupRequest commit{Operation::CommitOffset, 11, "audit", "orders", 0, 1};
+        const mq::GroupRequest release{Operation::Release, 12, "audit", "orders", 0, {}};
         const mq::Message message{"order-7", "paid"};
         withBroker(executable, "--serve", data, [&](std::uint16_t port, pid_t pid) {
             mq::TcpClient writer(port);
@@ -66,16 +79,35 @@ namespace
 
             // Keep the writer connected while a second socket fetches the record.
             mq::TcpClient reader(port);
+            const auto start = groupRequest(reader, claim);
+            assert(start.status == Status::Ok && start.next_offset == 0);
+            // Reuse identical request IDs and bytes on a different connection.
+            const auto conflict = groupRequest(writer, claim);
+            const auto denied = groupRequest(writer, commit);
+            const auto unauthorized = groupRequest(writer, release);
+            assert(conflict.status == Status::ClaimConflict && !conflict.next_offset);
+            assert(denied.status == Status::NotOwner && unauthorized.status == Status::NotOwner);
+
             mq::Consumer consumer(reader, "audit", "orders", 0);
             const auto result = consumer.fetch();
             assert(result.status == mq::Status::Ok && result.records.size() == 1);
             assert(result.records.front().message.payload == message.payload);
+            const auto saved = groupRequest(reader, commit);
+            assert(saved.status == Status::Ok && saved.next_offset == 1);
+            const auto released = groupRequest(reader, release);
+            assert(released.status == Status::Ok && !released.next_offset);
+            const auto replacement = groupRequest(writer, claim);
+            assert(replacement.status == Status::Ok && replacement.next_offset == 1);
+            const auto stale = groupRequest(reader, commit);
+            assert(stale.status == Status::NotOwner);
             const auto sent = ::kill(pid, SIGINT);
             assert(sent == 0);
         });
 
         withBroker(executable, "--serve", data, [&](std::uint16_t port, pid_t pid) {
             mq::TcpClient reader(port);
+            const auto resume = groupRequest(reader, claim);
+            assert(resume.status == Status::Ok && resume.next_offset == 1);
             mq::Consumer replay(reader, "replay", "orders", 0);
             const auto result = replay.fetch();
             assert(result.status == mq::Status::Ok && result.records.size() == 1);
@@ -115,6 +147,18 @@ int main(int argc, char **argv)
         const auto duplicate = mq::decodeResponse(client.request(create));
         assert(duplicate.status == Status::TopicExists);
 
+        const auto missing = groupRequest(client, {Operation::Claim, 10, "g", "missing", 0, {}});
+        const auto bad_partition = groupRequest(client, {Operation::Release, 11, "g", "orders", 2, {}});
+        assert(missing.status == Status::UnknownTopic && bad_partition.status == Status::UnknownPartition);
+        const auto claim = groupRequest(client, {Operation::Claim, 12, "g", "orders", 0, {}});
+        assert(claim.status == Status::Ok && claim.next_offset == 0);
+        const auto beyond = groupRequest(client, {Operation::CommitOffset, 13, "g", "orders", 0, 1});
+        assert(beyond.status == Status::OffsetOutOfRange);
+        auto truncated = mq::encodeGroupRequest({Operation::CommitOffset, 14, "g", "orders", 0, 0});
+        truncated.pop_back();
+        const auto bad_commit = mq::decodeGroupResponse(client.request(truncated));
+        assert(bad_commit.status == Status::InvalidRequest);
+
         auto publish = [&](const mq::PublishRequest &request) {
             const auto body = mq::encodePublishRequest(request, publish_limits);
             return mq::decodePublishResponse(client.request(body));
@@ -139,12 +183,18 @@ int main(int argc, char **argv)
         assert(other.offset == 0 && next.offset == 1);
         const auto routed = producer.publish("orders", {"a", "before restart"});
         assert(routed.partition_id == 0 && routed.offset == 2);
+        const auto saved = groupRequest(client, {Operation::CommitOffset, 15, "g", "orders", 0, 1});
+        assert(saved.status == Status::Ok && saved.next_offset == 1);
+        const auto backwards = groupRequest(client, {Operation::CommitOffset, 16, "g", "orders", 0, 0});
+        assert(backwards.status == Status::InvalidRequest);
     });
 
     session(argv[1], temp.path, [&](mq::TcpClient &client) {
         const auto query = mq::encodeRequest({Operation::GetMetadata, 7, "orders", {}});
         const auto metadata = mq::decodeResponse(client.request(query));
         assert(metadata.request_id == 7 && metadata.partition_count == 2);
+        const auto resume = groupRequest(client, {Operation::Claim, 17, "g", "orders", 0, {}});
+        assert(resume.status == Status::Ok && resume.next_offset == 1);
         mq::Consumer consumer(client, "g", "orders", 1);
         const auto small = consumer.fetch({1, 24});
         assert(small.status == Status::InvalidRequest && consumer.nextOffset() == 0);
@@ -157,7 +207,7 @@ int main(int argc, char **argv)
         mq::Consumer replay(client, "other", "orders", 1);
         const auto again = replay.fetch();
         assert(again.records.size() == 1 && again.records.front().offset == 0);
-        mq::Consumer other(client, "g", "orders", 0, 1);
+        mq::Consumer other(client, "g", "orders", 0, *resume.next_offset);
         const auto next = other.fetch();
         assert(next.records.size() == 1 && next.records.front().offset == 1);
         assert(other.nextOffset() == 2 && consumer.nextOffset() == 1);

@@ -21,9 +21,10 @@ namespace mq
 
     void BrokerServer::runOnce(int timeout_ms)
     {
-        dispatchOnce(loop_, pool_, [&broker = broker_, limits = limits_](std::string_view body) {
-            return dispatch(broker, body, limits);
-        }, timeout_ms);
+        auto handler = [&broker = broker_, limits = limits_](std::uint64_t connection_id, std::string_view body) {
+            return dispatch(broker, connection_id, body, limits);
+        };
+        dispatchOnce(loop_, pool_, handler, timeout_ms);
     }
 
     bool BrokerServer::run(std::stop_token stop, int drain_timeout_ms)

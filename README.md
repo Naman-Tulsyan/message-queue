@@ -143,8 +143,7 @@ limits and returned offsets. The [fetch test](tests/fetch_codec_test.cpp)
 checks record batches, next offsets and empty responses. The
 [group test](tests/group_codec_test.cpp) checks exact bytes, ownership errors
 and malformed [CLAIM, COMMIT_OFFSET and RELEASE bodies](docs/protocol.md#consumer-group-bodies-phase-63b).
-The dispatcher does not execute these three operations yet. Run the codec
-tests without a listening server from a configured macOS build.
+Run the codec tests without a listening server from a configured macOS build.
 
 ```sh
 cmake --build build/host --target protocol_codec_test publish_codec_test fetch_codec_test group_codec_test
@@ -173,8 +172,8 @@ volume at the data path to keep them between containers.
 The server prints its port and serves multiple [binary requests](docs/protocol.md)
 on one connection. It exits when that client disconnects. Use the echo demo
 for plain-text netcat input. The broker supports topic creation, metadata
-lookup, one message per publish and at most one record per fetch. The group
-field is parsed but ownership and committed offsets are still pending.
+lookup, one message per publish, at most one record per fetch and explicit
+group claims, commits and releases.
 
 ## Run the concurrent Linux broker
 
@@ -316,8 +315,8 @@ An empty success means the consumer has reached the current end. Poll again
 later to see new records. `nextOffset()` tracks the next **fetch** in memory
 and advances before your application processes the result. To replay, pass
 the desired starting offset as the fifth constructor argument. Group names
-travel with requests. The TCP client cannot yet claim partitions or commit
-progress through the wire protocol.
+travel with requests. The high-level Consumer still uses local fetch positions.
+Use `TcpClient::request()` with the group codecs for explicit group operations.
 
 Run the consumer and broker integration tests from a configured macOS build.
 
@@ -526,8 +525,7 @@ cmake --build build/host --target consumer_assignments_test
 ctest --test-dir build/host -R '^consumer_assignments$' --repeat until-fail:20 --output-on-failure
 ```
 
-This standalone test also runs in Docker. The TCP broker does not yet
-enforce claims.
+This standalone test also runs in Docker.
 
 ## Test broker commits and resume
 
@@ -540,6 +538,28 @@ It also races a commit against release and checks the replacement's offset.
 cmake -S . -B build/host
 cmake --build build/host --target broker_offsets_test
 ctest --test-dir build/host -R '^broker_offsets$' --repeat until-fail:20 --output-on-failure
+```
+
+## Test consumer group operations over TCP
+
+Both broker modes accept `CLAIM`, `COMMIT_OFFSET` and `RELEASE`. Send all
+three on the same TCP connection. Claim returns the next committed offset.
+After successfully processing a contiguous range, commit the next offset
+to process. Fetching alone leaves the committed offset unchanged.
+
+**Release claims before disconnecting.** Automatic cleanup is pending. A
+dropped connection can leave a claim occupied until the broker restarts.
+FETCH still accepts explicit offsets without checking ownership.
+
+The [TCP integration test](tests/dispatch_test.cpp) uses two live connections
+to check ownership conflicts, release, handoff and resume after restart.
+
+```sh
+docker run --rm --network none -v "$PWD:/workspace:ro" message-queue-dev sh -ec '
+  cmake -S . -B /tmp/build
+  cmake --build /tmp/build --target dispatch_test --parallel 4
+  ctest --test-dir /tmp/build -R "^(broker_tcp|broker_serve_cli)$" --output-on-failure
+'
 ```
 
 ## Start here

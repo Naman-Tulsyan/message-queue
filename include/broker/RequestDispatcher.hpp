@@ -13,6 +13,6 @@ namespace mq
         std::uint32_t max_record_bytes = 1024 * 1024;
     };
 
-    // One complete frame body in, one response body out. No socket ownership.
-    std::string dispatch(Broker &broker, std::string_view body, DispatchLimits limits);
+    // The server supplies a stable connection ID. The dispatcher never owns a socket.
+    std::string dispatch(Broker &broker, std::uint64_t connection_id, std::string_view body, DispatchLimits limits);
 }

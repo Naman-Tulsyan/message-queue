@@ -101,9 +101,11 @@ int main(int argc, char **argv)
         }
         else
         {
+            // This broker instance serves exactly one connection before exiting.
+            constexpr std::uint64_t connection_id = 1;
             while (auto body = mq::receiveFrame(client, limits.max_body_bytes))
             {
-                const auto response = mq::dispatch(*broker, *body, limits);
+                const auto response = mq::dispatch(*broker, connection_id, *body, limits);
                 mq::sendFrame(client, response, limits.max_body_bytes);
             }
         }
