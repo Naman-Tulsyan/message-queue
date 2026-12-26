@@ -77,8 +77,15 @@ Increment 5.5d connected the real dispatcher to the Linux Reactor through
 BrokerServer. Separate TCP clients published and fetched two records, then
 a fresh server reopened the same logs for replay. All 26 Linux tests passed
 in Docker Debug and Release, plus 20 consecutive broker_reactor runs per
-build. All 22 portable tests passed on macOS. Concurrent producer coverage
-and a Reactor mode for the executable remain pending. Phases 6–8 have not
+build. All 22 portable tests passed on macOS.
+
+Increment 5.6 verified four concurrent producers over separate TCP
+connections to BrokerServer. The test checked unique, contiguous offsets
+per partition, each producer's order and the contents of all 32 acknowledged
+records across three partitions. All 27 Linux tests passed in Docker Debug
+and Release, plus five additional concurrent producer runs per build.
+All 22 portable tests passed on macOS. A Reactor mode for the executable
+and shutdown with requests in flight remain pending. Phases 6–8 have not
 started.
 
 Follow the dependencies below. Each phase is split into small, testable increments; do not implement a whole phase in one response unless the owner explicitly requests it. Start with a working storage engine, then broker core, then network. Every increment must compile/test before progressing.

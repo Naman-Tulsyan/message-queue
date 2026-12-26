@@ -218,6 +218,13 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set_target_properties(broker_server broker_server_test PROPERTIES CXX_EXTENSIONS OFF)
     add_test(NAME broker_reactor COMMAND broker_server_test)
     set_tests_properties(broker_reactor PROPERTIES TIMEOUT 15)
+
+    add_executable(concurrent_producers_test tests/concurrent_producers_test.cpp)
+    target_link_libraries(concurrent_producers_test PRIVATE broker_server producer consumer)
+    target_compile_options(concurrent_producers_test PRIVATE -UNDEBUG)
+    set_target_properties(concurrent_producers_test PROPERTIES CXX_EXTENSIONS OFF)
+    add_test(NAME concurrent_producers COMMAND concurrent_producers_test)
+    set_tests_properties(concurrent_producers PROPERTIES TIMEOUT 30)
 endif()
 
 # Keep assert checks active even when Release builds define NDEBUG.

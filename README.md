@@ -417,6 +417,27 @@ on a second connection fetches each record. The test then reopens the
 temporary data directory and reads both records again. The existing
 `--serve-once` command still uses the blocking server.
 
+## Test concurrent producers on Linux
+
+The [concurrent producer test](tests/concurrent_producers_test.cpp) starts
+four producers on separate TCP connections. A C++20 barrier releases them
+together for each of eight rounds. In the first four rounds all producers
+write to partition 0. In the remaining rounds two producers write to
+partition 1 and two to partition 2.
+
+After the producers finish, a consumer reads all 32 records. The test
+checks each key and payload at the acknowledged offset, checks for gaps
+and duplicates, and verifies that each partition ends where expected.
+The order between producers may vary from run to run.
+
+```sh
+docker run --rm --network none -v "$PWD:/workspace:ro" message-queue-dev sh -ec '
+  cmake -S . -B /tmp/build -DCMAKE_BUILD_TYPE=Debug
+  cmake --build /tmp/build --target concurrent_producers_test --parallel 4
+  ctest --test-dir /tmp/build -R "^concurrent_producers$" --repeat until-fail:5 --output-on-failure
+'
+```
+
 ## Start here
 
 - [Requirements](docs/requirements.md)
