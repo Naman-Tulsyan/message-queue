@@ -71,9 +71,15 @@ expanded event loop test per build. All 22 macOS tests passed.
 Increment 5.5c added automatic request submission to the worker pool and
 retryable OVERLOADED replies for rejected tasks. All 25 Linux tests passed
 in Docker Debug and Release, plus 20 consecutive event loop runs per build.
-All 22 portable tests passed on macOS. The worker integration test uses a
-metadata handler. The executable still uses blocking sockets and concurrent
-broker integration remains pending. Phases 6–8 have not started.
+All 22 portable tests passed on macOS.
+
+Increment 5.5d connected the real dispatcher to the Linux Reactor through
+BrokerServer. Separate TCP clients published and fetched two records, then
+a fresh server reopened the same logs for replay. All 26 Linux tests passed
+in Docker Debug and Release, plus 20 consecutive broker_reactor runs per
+build. All 22 portable tests passed on macOS. Concurrent producer coverage
+and a Reactor mode for the executable remain pending. Phases 6–8 have not
+started.
 
 Follow the dependencies below. Each phase is split into small, testable increments; do not implement a whole phase in one response unless the owner explicitly requests it. Start with a working storage engine, then broker core, then network. Every increment must compile/test before progressing.
 

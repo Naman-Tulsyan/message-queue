@@ -209,6 +209,15 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set_target_properties(response_queue response_queue_test PROPERTIES CXX_EXTENSIONS OFF)
     add_test(NAME response_wakeup COMMAND response_queue_test)
     set_tests_properties(response_wakeup PROPERTIES TIMEOUT 10)
+
+    add_library(broker_server src/network/BrokerServer.cpp)
+    target_link_libraries(broker_server PUBLIC worker_dispatch request_dispatcher)
+    add_executable(broker_server_test tests/broker_server_test.cpp)
+    target_link_libraries(broker_server_test PRIVATE broker_server producer consumer)
+    target_compile_options(broker_server_test PRIVATE -UNDEBUG)
+    set_target_properties(broker_server broker_server_test PROPERTIES CXX_EXTENSIONS OFF)
+    add_test(NAME broker_reactor COMMAND broker_server_test)
+    set_tests_properties(broker_reactor PROPERTIES TIMEOUT 15)
 endif()
 
 # Keep assert checks active even when Release builds define NDEBUG.

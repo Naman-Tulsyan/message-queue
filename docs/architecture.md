@@ -333,8 +333,27 @@ the socket available for a later retry.
 The worker invokes the handler and checks the response header and size.
 A handler exception, mismatched header or oversized reply produces IO_ERROR.
 The worker then pushes the encoded reply to the loop's response queue.
-The integration test uses a metadata handler. The executable still runs
-the blocking broker dispatcher.
+The event loop test exercises overload handling with a metadata handler.
+
+## Broker requests through the Linux Reactor (Phase 5.5d)
+
+[BrokerServer](../src/network/BrokerServer.cpp) owns a broker, event loop
+and worker pool. The caller supplies the data directory, loopback port,
+worker count and a capacity applied separately to the task and response
+queues. The server uses the same default dispatch limits as `--serve-once`.
+
+One caller thread repeatedly invokes `BrokerServer::runOnce()`. It calls
+`dispatchOnce()` with a handler that runs `mq::dispatch()` on a worker.
+Workers share the broker and use its existing registry and partition locks.
+The dispatcher returns an encoded response after the broker releases its
+locks. Only the Reactor writes the reply to the client socket.
+
+Stop calling `runOnce()` and join the Reactor thread before destroying the
+server. The destructor closes the response queue before joining the workers,
+so a full queue cannot block teardown. Accepted tasks can still finish,
+but pending replies can be lost if the Reactor has already stopped.
+The integration test stops after clients receive their replies. The broker
+executable still uses the blocking path.
 
 ## Intended system overview
 

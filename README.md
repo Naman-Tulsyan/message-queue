@@ -397,6 +397,26 @@ docker run --rm --network none -v "$PWD:/workspace:ro" message-queue-dev sh -ec 
 '
 ```
 
+## Test the broker through the Linux Reactor
+
+Run this from the project root on macOS with Docker Desktop running.
+The [integration test](tests/broker_server_test.cpp) starts the server and
+both TCP clients inside the container. No published port or separate
+terminal is needed.
+
+```sh
+docker run --rm --network none -v "$PWD:/workspace:ro" message-queue-dev sh -ec '
+  cmake -S . -B /tmp/build
+  cmake --build /tmp/build --target broker_server_test --parallel 4
+  ctest --test-dir /tmp/build -R "^broker_reactor$" --output-on-failure
+'
+```
+
+The producer publishes two records to partition 1 of `orders`. A consumer
+on a second connection fetches each record. The test then reopens the
+temporary data directory and reads both records again. The existing
+`--serve-once` command still uses the blocking server.
+
 ## Start here
 
 - [Requirements](docs/requirements.md)
