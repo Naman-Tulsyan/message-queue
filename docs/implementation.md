@@ -143,8 +143,15 @@ and Release) passed. Each configuration passed ten additional runs of
 consumer_assignments and broker_offsets. Both Linux builds also passed ten
 additional runs of event_loop_clients and broker_reactor.
 
-Next, verify concurrent partition consumption and independent group replay (6.5).
-Measure a baseline before adding batching in Phase 7. Segmentation, sparse
+Phase 6 verified. Increment 6.5 tested two groups with three concurrent TCP
+consumers each. Both groups read every record in partition order. A fourth
+consumer in the first group could neither claim nor fetch an occupied
+partition. After a clean broker restart, each group resumed at its own saved
+offsets and replayed only uncommitted records. All 26 macOS tests and 33
+Linux Docker tests (Debug and Release) passed. Each Linux build also passed
+five additional runs of concurrent_consumers.
+
+Next, measure a baseline before adding batching in Phase 7. Segmentation, sparse
 indexing, retention, cross-request group commit and topic deletion are deferred.
 
 Follow the dependencies below. Each phase is split into small, testable increments; do not implement a whole phase in one response unless the owner explicitly requests it. Start with a working storage engine, then broker core, then network. Every increment must compile/test before progressing.

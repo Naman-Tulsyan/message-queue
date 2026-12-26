@@ -584,6 +584,32 @@ docker run --rm --network none -v "$PWD:/workspace:ro" message-queue-dev sh -ec 
 '
 ```
 
+## Test concurrent consumers and independent replay
+
+The [Linux integration test](tests/concurrent_consumers_test.cpp) publishes
+four records to each of three partitions. Two groups each use three TCP
+connections, one per partition. While all six claims are active, a fourth
+`analytics` consumer tries to claim partition 1 and fetch from it. The broker
+rejects both requests.
+
+Both groups read all 12 records. They commit different next offsets so the
+test can check independent progress after a clean broker restart.
+
+| Group | Saved offsets for P0, P1, P2 | Records replayed after restart |
+| --- | --- | --- |
+| `analytics` | 4, 4, 4 | None |
+| `audit` | 1, 2, 3 | 3 from P0, 2 from P1, 1 from P2 |
+
+Run from the repository root with Docker Desktop running.
+
+```sh
+docker run --rm --network none -v "$PWD:/workspace:ro" message-queue-dev sh -ec '
+  cmake -S . -B /tmp/build
+  cmake --build /tmp/build --target concurrent_consumers_test --parallel 4
+  ctest --test-dir /tmp/build -R "^concurrent_consumers$" --repeat until-fail:5 --output-on-failure
+'
+```
+
 ## Start here
 
 - [Requirements](docs/requirements.md)
