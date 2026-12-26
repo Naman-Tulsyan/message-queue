@@ -3,22 +3,64 @@
 #include "clients/Producer.hpp"
 #include "network/BrokerServer.hpp"
 
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <system_error>
 #include <thread>
 
 using namespace std::string_literals;
 
 namespace
 {
+    void testStopAfterDispatch()
+    {
+        TestDirectory temp;
+        mq::BrokerServer server(temp.path, 0, 1, 1);
+        const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+        assert(fd >= 0);
+        sockaddr_in address{};
+        address.sin_family = AF_INET;
+        address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        address.sin_port = htons(server.port());
+        const auto connected = ::connect(fd, reinterpret_cast<sockaddr *>(&address), sizeof(address));
+        assert(connected == 0);
+        server.runOnce(); // Accept the client.
+
+        const auto body = mq::encodeRequest({mq::Operation::CreateTopic, 7, "orders", 2});
+        const auto header = mq::encodeFrameHeader(body.size(), 1024);
+        const auto frame = std::string(header.data(), header.size()) + body;
+        const auto sent = ::send(fd, frame.data(), frame.size(), MSG_NOSIGNAL);
+        assert(sent == static_cast<ssize_t>(frame.size()));
+        server.runOnce(); // Submit the task. No reply has been processed yet.
+
+        std::stop_source stop;
+        stop.request_stop();
+        const auto drained = server.run(stop.get_token());
+        assert(drained);
+        const auto reply = mq::encodeResponse({mq::Operation::CreateTopic, 7, mq::Status::Ok, 2});
+        const auto prefix = mq::encodeFrameHeader(reply.size(), 1024);
+        const auto expected = std::string(prefix.data(), prefix.size()) + reply;
+        std::string received(expected.size(), '\0');
+        const auto count = ::recv(fd, received.data(), received.size(), MSG_WAITALL);
+        assert(count == static_cast<ssize_t>(expected.size()) && received == expected);
+        const auto eof = ::recv(fd, received.data(), 1, 0);
+        assert(eof == 0);
+        ::close(fd);
+    }
+
     void session(const fs::path &data, auto test)
     {
         mq::BrokerServer server(data, 0, 2, 4);
         const auto port = server.port();
-        // A finite wait lets the test join the Reactor even when all clients are idle.
         std::jthread reactor([&server](std::stop_token stop) {
-            while (!stop.stop_requested())
-                server.runOnce(20);
+            const auto drained = server.run(stop);
+            assert(drained);
         });
         test(port);
+        reactor.request_stop();
+        reactor.join();
+        expectError<std::system_error>([&] { mq::TcpClient refused(port); });
+        expectError<std::logic_error>([&] { server.runOnce(0); });
     }
 
     void expectRecord(mq::Consumer &consumer, std::uint64_t offset, const mq::Message &message)
@@ -34,6 +76,7 @@ namespace
 
 int main()
 {
+    testStopAfterDispatch();
     TestDirectory temp;
     const mq::Message first{"order-1", "created\0paid"s};
     const mq::Message second{"order-2", "shipped"};

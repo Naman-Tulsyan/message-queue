@@ -70,7 +70,13 @@ namespace mq
 
     TcpServer::~TcpServer()
     {
-        ::close(fd_);
+        close();
+    }
+
+    void TcpServer::close() noexcept
+    {
+        if (fd_ != -1)
+            ::close(std::exchange(fd_, -1));
     }
 
     TcpConnection TcpServer::accept()

@@ -438,6 +438,24 @@ docker run --rm --network none -v "$PWD:/workspace:ro" message-queue-dev sh -ec 
 '
 ```
 
+## Test graceful Reactor shutdown
+
+The Linux tests request a stop after dispatch, drain a full response queue,
+discard a partial request and exercise the timeout with a client that never
+reads its reply. Run both tests from the project root.
+
+```sh
+docker run --rm --network none -v "$PWD:/workspace:ro" message-queue-dev sh -ec '
+  cmake -S . -B /tmp/build
+  cmake --build /tmp/build --target event_loop_test broker_server_test --parallel 4
+  ctest --test-dir /tmp/build -R "^(event_loop_clients|broker_reactor)$" --output-on-failure
+'
+```
+
+`BrokerServer::run()` allows five seconds by default to finish pending replies.
+The server still waits for accepted worker tasks to finish after that deadline.
+See [shutdown behavior](docs/architecture.md#graceful-reactor-shutdown-phase-57).
+
 ## Start here
 
 - [Requirements](docs/requirements.md)

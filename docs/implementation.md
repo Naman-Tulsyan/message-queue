@@ -84,9 +84,15 @@ connections to BrokerServer. The test checked unique, contiguous offsets
 per partition, each producer's order and the contents of all 32 acknowledged
 records across three partitions. All 27 Linux tests passed in Docker Debug
 and Release, plus five additional concurrent producer runs per build.
-All 22 portable tests passed on macOS. A Reactor mode for the executable
-and shutdown with requests in flight remain pending. Phases 6–8 have not
-started.
+All 22 portable tests passed on macOS.
+
+Increment 5.7 added stop-token wakeup, listener closure and deadline-based
+reply draining before worker shutdown. Tests covered a request already
+dispatched, a full response queue, an incomplete frame and a slow reader.
+All 27 Linux tests passed in Docker Debug and Release. Both event_loop_clients
+and broker_reactor passed 10 additional runs per build. All 22 portable
+tests passed on macOS. A Reactor mode for the executable remains pending.
+Phases 6–8 have not started.
 
 Follow the dependencies below. Each phase is split into small, testable increments; do not implement a whole phase in one response unless the owner explicitly requests it. Start with a working storage engine, then broker core, then network. Every increment must compile/test before progressing.
 

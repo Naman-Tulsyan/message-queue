@@ -1,5 +1,6 @@
 #include "network/EventLoop.hpp"
 
+#include <chrono>
 #include <stdexcept>
 #include <system_error>
 #include <utility>
@@ -65,6 +66,10 @@ namespace mq
 
     std::vector<EventLoop::RequestFrame> EventLoop::runOnce(int timeout_ms)
     {
+        const bool draining = listener_.nativeHandle() == -1;
+        if (draining && connections_.empty())
+            throw std::logic_error("Event loop has stopped");
+
         std::vector<RequestFrame> requests;
         for (const auto &event : poller_.wait(timeout_ms))
         {
@@ -106,9 +111,40 @@ namespace mq
                 requests.push_back({id, std::move(*request)});
             }
             else if (before == Connection::State::Writing && connection.state() == Connection::State::Reading)
-                poller_.modify(connection.nativeHandle(), id, read_events);
+            {
+                if (draining)
+                    closeConnection(id);
+                else
+                    poller_.modify(connection.nativeHandle(), id, read_events);
+            }
         }
         return requests;
+    }
+
+    bool EventLoop::drainAndClose(int timeout_ms)
+    {
+        using namespace std::chrono;
+        if (timeout_ms < 0)
+            throw std::invalid_argument("Negative drain timeout");
+        const auto deadline = steady_clock::now() + milliseconds(timeout_ms);
+        listener_.close();
+        // Closing the sole descriptor also removes it from epoll. Only sockets
+        // awaiting a worker reply or finishing a write still need service.
+        std::erase_if(connections_, [](const auto &entry) {
+            return entry.second.state() == Connection::State::Reading;
+        });
+
+        while (!connections_.empty())
+        {
+            const auto remaining = ceil<milliseconds>(deadline - steady_clock::now());
+            if (remaining.count() <= 0)
+            {
+                connections_.clear();
+                return false;
+            }
+            (void)runOnce(static_cast<int>(remaining.count()));
+        }
+        return true;
     }
 
     void EventLoop::closeConnection(std::uint64_t id)

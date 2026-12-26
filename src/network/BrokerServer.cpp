@@ -1,5 +1,7 @@
 #include "network/BrokerServer.hpp"
 
+#include <stdexcept>
+
 namespace mq
 {
     BrokerServer::BrokerServer(const std::filesystem::path &data_dir, std::uint16_t port,
@@ -22,5 +24,21 @@ namespace mq
         dispatchOnce(loop_, pool_, [&broker = broker_, limits = limits_](std::string_view body) {
             return dispatch(broker, body, limits);
         }, timeout_ms);
+    }
+
+    bool BrokerServer::run(std::stop_token stop, int drain_timeout_ms)
+    {
+        if (drain_timeout_ms < 0)
+            throw std::invalid_argument("Negative drain timeout");
+
+        // The requesting thread only signals eventfd. Socket ownership stays here.
+        std::stop_callback wake(stop, [this] { loop_.responses().notify(); });
+        while (!stop.stop_requested())
+            runOnce();
+
+        const bool drained = loop_.drainAndClose(drain_timeout_ms);
+        loop_.responses().shutdown();
+        pool_.shutdown();
+        return drained;
     }
 }

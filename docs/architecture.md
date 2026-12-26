@@ -348,11 +348,30 @@ Workers share the broker and use its existing registry and partition locks.
 The dispatcher returns an encoded response after the broker releases its
 locks. Only the Reactor writes the reply to the client socket.
 
-Stop calling `runOnce()` and join the Reactor thread before destroying the
-server. The destructor closes the response queue before joining the workers,
-so a full queue cannot block teardown. Accepted tasks can still finish,
-but pending replies can be lost if the Reactor has already stopped.
-The integration test stops after clients receive their replies. The broker
+## Graceful Reactor shutdown (Phase 5.7)
+
+Call `BrokerServer::run(stop_token, drain_timeout_ms)` on one Reactor thread.
+The owner requests a stop and joins that thread before destroying the server.
+A stop callback signals the response queue's eventfd so an idle Reactor wakes
+without periodic polling. The requesting thread never touches client sockets.
+
+1. After the current readiness batch, `EventLoop::drainAndClose()` closes the
+   listener and connections still reading a request. Partial frames are discarded.
+2. Sockets awaiting a worker or writing a reply stay open. The Reactor keeps
+   draining responses to free queue slots for workers. After a final write it
+   closes that socket without reading another request.
+3. One monotonic deadline covers all pending replies. It defaults to five
+   seconds. If it expires, the Reactor closes the remaining sockets.
+4. The server closes the response queue and joins the worker pool. Accepted
+   tasks finish even if the client has disconnected or the deadline passed.
+
+`run()` returns false on drain timeout. A true result means the Reactor
+finished without a timeout. It cannot confirm a peer read the bytes. The
+deadline does not cancel storage operations or bound the worker join.
+An unanswered publish may already have been applied.
+
+The destructor releases workers if the caller only used `runOnce()` and
+stopped processing events. Use `run()` for reply draining. The broker
 executable still uses the blocking path.
 
 ## Intended system overview

@@ -91,8 +91,8 @@ int main()
     mq::BrokerServer server(temp.path, 0, producer_count, producer_count);
     const auto port = server.port();
     std::jthread reactor([&server](std::stop_token stop) {
-        while (!stop.stop_requested())
-            server.runOnce(20);
+        const auto drained = server.run(stop);
+        assert(drained);
     });
 
     mq::TcpClient admin(port);

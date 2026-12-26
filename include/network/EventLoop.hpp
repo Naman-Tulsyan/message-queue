@@ -29,6 +29,8 @@ namespace mq
 
         // One readiness batch. Accepts and partial I/O may yield no complete frames.
         [[nodiscard]] std::vector<RequestFrame> runOnce(int timeout_ms = -1);
+        // Stop admission and service pending replies. False means the deadline expired.
+        [[nodiscard]] bool drainAndClose(int timeout_ms);
         // Reactor thread only. Returns false for a removed connection.
         bool queueResponse(std::uint64_t id, std::string body);
 

@@ -43,6 +43,7 @@ namespace mq
         // Bind to IPv4 loopback. Port zero lets the OS select a free port.
         explicit TcpServer(std::uint16_t port = 0, SocketMode mode = SocketMode::Blocking);
         ~TcpServer();
+        void close() noexcept;
         TcpServer(const TcpServer &) = delete;
         TcpServer &operator=(const TcpServer &) = delete;
 

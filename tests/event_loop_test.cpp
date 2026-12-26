@@ -67,6 +67,57 @@ namespace
         expectReply(fd, value);
     }
 
+    void testDrain()
+    {
+        mq::EventLoop loop(0, 8, 1);
+        const int partial = connectClient(loop);
+        const int first = connectClient(loop);
+        const int second = connectClient(loop);
+        sendBytes(partial, "\0\0"s);
+        step(loop);
+        sendBytes(first, "\0\0\0\1a"s);
+        const auto first_id = expectRequest(loop, "a");
+        sendBytes(second, "\0\0\0\1b"s);
+        const auto second_id = expectRequest(loop, "b");
+
+        // The second response cannot enter the queue until shutdown drains the first.
+        const auto queued = loop.responses().push({first_id, 1, "A"});
+        assert(queued == mq::PushResult::Accepted);
+        std::jthread worker([&] {
+            const auto result = loop.responses().push({second_id, 2, "B"});
+            assert(result == mq::PushResult::Accepted);
+        });
+        const auto drained = loop.drainAndClose(2000);
+        assert(drained && loop.connectionCount() == 0);
+        expectReply(first, 'A');
+        expectReply(second, 'B');
+        for (const int fd : {partial, first, second})
+        {
+            char byte;
+            const auto eof = ::recv(fd, &byte, 1, 0);
+            assert(eof == 0);
+            ::close(fd);
+        }
+    }
+
+    void testDrainTimeout()
+    {
+        constexpr auto size = 8 * 1024 * 1024;
+        mq::EventLoop loop(0, size);
+        const int slow = connectClient(loop);
+        const int buffer = 4096;
+        const auto configured = ::setsockopt(slow, SOL_SOCKET, SO_RCVBUF, &buffer, sizeof(buffer));
+        assert(configured == 0);
+        sendBytes(slow, "\0\0\0\1x"s);
+        const auto id = expectRequest(loop, "x");
+        const auto queued = loop.queueResponse(id, std::string(size, 'x'));
+        assert(queued);
+        step(loop); // The peer never reads, leaving a partial write.
+        const auto drained = loop.drainAndClose(20);
+        assert(!drained && loop.connectionCount() == 0);
+        ::close(slow);
+    }
+
     void testAutomaticDispatch()
     {
         mq::EventLoop loop(0, 64);
@@ -198,6 +249,8 @@ namespace
 
 int main()
 {
+    testDrain();
+    testDrainTimeout();
     testAutomaticDispatch();
     testWorkerReplies();
     expectError<std::invalid_argument>([] { mq::EventLoop invalid(0, 0); });

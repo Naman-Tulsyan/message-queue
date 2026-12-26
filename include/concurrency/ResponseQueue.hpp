@@ -30,13 +30,13 @@ namespace mq
         // Borrow for EPOLLIN. Only drain() reads the descriptor.
         int nativeHandle() const noexcept { return fd_; }
         [[nodiscard]] std::vector<ResponseEnvelope> drain();
+        // Wake the Reactor without closing the queue or adding a reply.
+        void notify();
 
         // Wake producers and the Reactor. Join all users before destruction.
         void shutdown();
 
     private:
-        void notify();
-
         BlockingQueue<ResponseEnvelope> responses_;
         const std::size_t capacity_;
         const std::uint32_t max_body_bytes_;
