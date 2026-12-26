@@ -61,9 +61,14 @@ All 22 portable tests passed on macOS.
 Increment 5.5a added a standalone bounded response queue with Linux eventfd
 wakeups. All 25 Linux tests passed in Docker Debug and Release, plus 20
 consecutive response wakeup test runs per build. All 22 portable tests
-passed on macOS. The broker executable still uses blocking sockets.
-Connecting the queue to EventLoop, worker dispatch and broker integration
-remain pending. Phases 6–8 have not started.
+passed on macOS.
+
+Increment 5.5b connected ResponseQueue to EventLoop. A worker can wake the
+Reactor and return replies to TCP clients through the queue. All 25 Linux
+tests passed in Docker Debug and Release, plus 20 consecutive runs of the
+expanded event loop test per build. All 22 macOS tests passed. The broker
+executable still uses blocking sockets. Automatic request dispatch to
+workers and broker integration remain pending. Phases 6–8 have not started.
 
 Follow the dependencies below. Each phase is split into small, testable increments; do not implement a whole phase in one response unless the owner explicitly requests it. Start with a working storage engine, then broker core, then network. Every increment must compile/test before progressing.
 

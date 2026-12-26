@@ -14,7 +14,8 @@ namespace mq
     {
         if (max_body_bytes == 0)
             throw std::invalid_argument("Response body limit must be positive");
-        fd_ = ::eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC); // register the response queue with epoll with initial counter 0, nonblocking, and close-on-exec.
+        // Create the counter here. EventLoop registers its descriptor with epoll.
+        fd_ = ::eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
         if (fd_ == -1)
             throw std::system_error(errno, std::generic_category(), "eventfd");
     }

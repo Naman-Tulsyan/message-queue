@@ -1,4 +1,5 @@
 #include "TestSupport.hpp"
+#include "concurrency/ThreadPool.hpp"
 #include "network/EventLoop.hpp"
 
 #include <netinet/in.h>
@@ -48,19 +49,84 @@ namespace
         return frames.front().connection_id;
     }
 
+    void expectReply(int fd, char value)
+    {
+        std::string bytes(5, '\0');
+        const auto received = ::recv(fd, bytes.data(), bytes.size(), MSG_WAITALL);
+        assert(received == 5 && bytes == "\0\0\0\1"s + value);
+    }
+
     void reply(mq::EventLoop &loop, std::uint64_t id, int fd, char value)
     {
         const auto queued = loop.queueResponse(id, std::string(1, value));
         assert(queued);
         step(loop);
-        std::string bytes(5, '\0');
-        const auto received = ::recv(fd, bytes.data(), bytes.size(), MSG_WAITALL);
-        assert(received == 5 && bytes == "\0\0\0\1"s + value);
+        expectReply(fd, value);
+    }
+
+    void testWorkerReplies()
+    {
+        mq::EventLoop loop(0, 8, 3);
+        const int old = connectClient(loop);
+        sendBytes(old, "\0\0\0\1a"s);
+        const auto old_id = expectRequest(loop, "a");
+        reply(loop, old_id, old, 'A');
+        ::close(old);
+        step(loop);
+        assert(loop.connectionCount() == 0);
+
+        const int first = connectClient(loop);
+        const int second = connectClient(loop);
+        sendBytes(first, "\0\0\0\1b"s);
+        const auto first_id = expectRequest(loop, "b");
+        sendBytes(second, "\0\0\0\1c"s);
+        const auto second_id = expectRequest(loop, "c");
+
+        mq::ThreadPool pool(1, 1);
+        mq::ThreadPool::Task worker([&responses = loop.responses(), old_id, first_id, second_id] {
+            const auto stale = responses.push({old_id, 1, "late"});
+            const auto second_result = responses.push({second_id, 2, "C"});
+            const auto first_result = responses.push({first_id, 2, "B"});
+            assert(stale == mq::PushResult::Accepted);
+            assert(second_result == mq::PushResult::Accepted);
+            assert(first_result == mq::PushResult::Accepted);
+        });
+        auto done = worker.get_future();
+        const auto submitted = pool.trySubmit(std::move(worker));
+        assert(submitted == mq::PushResult::Accepted);
+        done.get(); // All three notifications are pending in one eventfd counter.
+
+        step(loop); // Drain the batch and enable EPOLLOUT for the two live clients.
+        step(loop); // Flush the replies.
+        expectReply(first, 'B');
+        expectReply(second, 'C');
+        sendBytes(first, "\0\0\0\1d"s);
+        const auto next_id = expectRequest(loop, "d");
+        assert(next_id == first_id);
+        mq::ThreadPool::Task next([&responses = loop.responses(), next_id] {
+            const auto result = responses.push({next_id, 3, "D"});
+            assert(result == mq::PushResult::Accepted);
+        });
+        const auto accepted = pool.trySubmit(std::move(next));
+        assert(accepted == mq::PushResult::Accepted);
+        // No socket is ready. Only the worker's eventfd signal can wake this wait.
+        const auto frames = loop.runOnce();
+        assert(frames.empty());
+        step(loop);
+        expectReply(first, 'D');
+
+        loop.responses().shutdown();
+        pool.shutdown();
+        const auto shutdown_frames = loop.runOnce();
+        assert(shutdown_frames.empty());
+        ::close(first);
+        ::close(second);
     }
 }
 
 int main()
 {
+    testWorkerReplies();
     expectError<std::invalid_argument>([] { mq::EventLoop invalid(0, 0); });
     mq::EventLoop loop(0, 8);
     const int slow = connectClient(loop);

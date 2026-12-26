@@ -9,6 +9,7 @@ namespace mq
     namespace
     {
         constexpr std::uint64_t listener_id = 0;
+        constexpr std::uint64_t response_id = 1;
         constexpr std::uint32_t read_events = EPOLLIN | EPOLLRDHUP;
 
         // Keep client failures local. Errors from epoll itself must propagate.
@@ -40,12 +41,12 @@ namespace mq
         }
     }
 
-    EventLoop::EventLoop(std::uint16_t port, std::uint32_t max_body_bytes)
-        : listener_(port, SocketMode::NonBlocking), max_body_bytes_(max_body_bytes)
+    EventLoop::EventLoop(std::uint16_t port, std::uint32_t max_body_bytes, std::size_t response_capacity)
+        : listener_(port, SocketMode::NonBlocking), responses_(response_capacity, max_body_bytes),
+          max_body_bytes_(max_body_bytes)
     {
-        if (max_body_bytes == 0)
-            throw std::invalid_argument("Frame limit must be positive");
-        poller_.add(listener_.nativeHandle(), listener_id, EPOLLIN);
+        poller_.add(listener_.nativeHandle(), listener_id, EPOLLIN); // TCP server socket
+        poller_.add(responses_.nativeHandle(), response_id, EPOLLIN); // Response queue notification
     }
 
     void EventLoop::acceptOne()
@@ -73,6 +74,15 @@ namespace mq
                 if (event.events & (EPOLLERR | EPOLLHUP))
                     throw std::runtime_error("Listener failed");
                 acceptOne();
+                continue;
+            }
+
+            if (id == response_id)
+            {
+                if (event.events & (EPOLLERR | EPOLLHUP))
+                    throw std::runtime_error("Response notification failed");
+                for (auto &response : responses_.drain())
+                    queueResponse(response.connection_id, std::move(response.body));
                 continue;
             }
 

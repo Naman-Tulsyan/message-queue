@@ -374,9 +374,10 @@ docker run --rm --network none -v "$PWD:/workspace:ro" message-queue-dev sh -ec 
 ```
 
 The [test](tests/event_loop_test.cpp) holds one request halfway through
-its body while another client receives a reply. It also checks that a
-late reply cannot reach a replacement connection. The test drives the
-loop directly and needs no separate broker process.
+its body while another client receives a reply. A worker also queues replies
+for two clients in reverse order. The Reactor wakes through `eventfd`, skips
+a stale reply and sends each live client its own bytes. The test supplies
+the response bodies and needs no separate broker process.
 
 ## Test worker response wakeups on Linux
 

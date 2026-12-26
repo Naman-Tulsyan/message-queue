@@ -98,7 +98,7 @@ and sends the response before reading again. The dispatcher works on frame
 bodies and has no socket state. It checks the common header, selects the
 operation codec, calls the broker and encodes a response with the same ID.
 The server handles one connection and runs disk I/O on the calling thread.
-The worker pool is tested separately. Reactor integration remains pending.
+The executable still needs integration with the Reactor and worker pool.
 
 ## Blocking TCP client (Phase 4.5a)
 
@@ -274,8 +274,7 @@ After a complete request, the loop pauses reads on that socket. Call
 `queueResponse(id, body)` on the same thread to enable write notifications.
 Once the reply is sent, the loop switches back to read notifications.
 Malformed frames and socket errors remove only the affected client.
-A response for a removed ID returns false. The test supplies replies
-directly while worker dispatch and broker integration remain pending.
+A response for a removed ID returns false.
 
 ## Worker response queue (Phase 5.5a)
 
@@ -295,7 +294,28 @@ signals can merge, and a wakeup can yield an empty batch.
 Call `shutdown()` before joining workers if the consumer stops draining.
 This releases blocked producers, signals the consumer and preserves queued
 responses. Join all users before destroying the queue. The standalone test
-uses the worker pool and epoll directly. EventLoop integration is pending.
+uses the worker pool and epoll directly.
+
+## Worker replies through the Reactor (Phase 5.5b)
+
+`EventLoop` owns the response queue. Its third constructor argument sets
+the queue capacity (default 64 replies). The queue and sockets share the
+same body size limit. Epoll ID 0 identifies the listener, ID 1 identifies
+the queue's eventfd and client IDs start at 2.
+
+1. Give a worker a reference to `loop.responses()`. Its `push()` stores the
+   reply and signals eventfd, waking the thread waiting in `runOnce()`.
+2. That thread calls `drain()`, then `queueResponse()` for each envelope.
+   With one outstanding request per socket, the connection ID selects the
+   destination. The loop leaves the encoded body untouched and does not
+   validate the protocol request ID. Replies for removed IDs are ignored.
+3. On a subsequent `EPOLLOUT`, the Reactor calls `flushResponse()` and
+   resumes reads when the reply is fully sent.
+
+The test submits worker tasks explicitly. Automatic request dispatch is
+pending. When stopping, call `loop.responses().shutdown()` before joining
+workers and destroying the loop. An empty shutdown wakeup lets `runOnce()`
+return. The caller controls whether to run another iteration.
 
 ## Intended system overview
 
