@@ -197,6 +197,17 @@ set_target_properties(thread_pool thread_pool_test PROPERTIES CXX_EXTENSIONS OFF
 add_test(NAME thread_pool COMMAND thread_pool_test)
 set_tests_properties(thread_pool PROPERTIES TIMEOUT 10)
 
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    add_library(response_queue src/concurrency/ResponseQueue.cpp)
+    target_link_libraries(response_queue PUBLIC blocking_queue)
+    add_executable(response_queue_test tests/response_queue_test.cpp)
+    target_link_libraries(response_queue_test PRIVATE response_queue thread_pool epoll)
+    target_compile_options(response_queue_test PRIVATE -UNDEBUG)
+    set_target_properties(response_queue response_queue_test PROPERTIES CXX_EXTENSIONS OFF)
+    add_test(NAME response_wakeup COMMAND response_queue_test)
+    set_tests_properties(response_wakeup PROPERTIES TIMEOUT 10)
+endif()
+
 # Keep assert checks active even when Release builds define NDEBUG.
 foreach(test_target IN ITEMS record_test record_codec_test append_log_test partition_test topic_test broker_test broker_recovery_test tcp_server_test frame_io_test
                              protocol_codec_test publish_codec_test fetch_codec_test dispatch_test tcp_client_test producer_test consumer_test partition_routing_test

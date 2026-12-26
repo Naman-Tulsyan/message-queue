@@ -21,7 +21,9 @@ namespace mq
         try
         {
             for (std::size_t i = 0; i < worker_count; ++i)
-                workers_.emplace_back(&ThreadPool::run, this);
+                workers_.emplace_back(&ThreadPool::run, this); // emplace_back constructs a new thread in place, calling the run method of this ThreadPool instance.
+                // The run method will be executed in the new thread.
+                // if worker count is 4, then 4 threads will be created and each will execute the run method concurrently with current object of ThreadPool.
         }
         catch (...)
         {
@@ -47,6 +49,7 @@ namespace mq
     {
         current_pool = this;
         // pop releases the queue lock before the task executes.
+        // if tasks_ queue has task, worker will execute it, else worker will sleep
         while (auto task = tasks_.pop())
             (*task)();
     }

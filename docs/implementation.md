@@ -56,8 +56,13 @@ Docker tests (Debug and Release) passed. The connection test also passed
 Increment 5.4c added a standalone Linux EventLoop for multiple TCP clients,
 stable connection IDs and response routing. All 24 Linux tests passed in
 Docker Debug and Release, plus 20 consecutive event loop test runs per build.
-All 22 portable tests passed on macOS. The broker executable still uses
-blocking sockets. Worker dispatch, response wakeups and broker integration
+All 22 portable tests passed on macOS.
+
+Increment 5.5a added a standalone bounded response queue with Linux eventfd
+wakeups. All 25 Linux tests passed in Docker Debug and Release, plus 20
+consecutive response wakeup test runs per build. All 22 portable tests
+passed on macOS. The broker executable still uses blocking sockets.
+Connecting the queue to EventLoop, worker dispatch and broker integration
 remain pending. Phases 6–8 have not started.
 
 Follow the dependencies below. Each phase is split into small, testable increments; do not implement a whole phase in one response unless the owner explicitly requests it. Start with a working storage engine, then broker core, then network. Every increment must compile/test before progressing.

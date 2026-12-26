@@ -30,7 +30,7 @@ namespace mq
         void run();
 
         BlockingQueue<Task> tasks_;
-        std::vector<std::thread> workers_;
+        std::vector<std::thread> workers_; // vector holding threads, which are joinable and will be joined in the destructor
         std::once_flag stop_once_;
     };
 }

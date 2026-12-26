@@ -378,6 +378,20 @@ its body while another client receives a reply. It also checks that a
 late reply cannot reach a replacement connection. The test drives the
 loop directly and needs no separate broker process.
 
+## Test worker response wakeups on Linux
+
+Run the [response queue test](tests/response_queue_test.cpp) in Docker.
+It passes 100 replies through a single queue slot and checks that shutdown
+preserves accepted replies and releases producers waiting for space.
+
+```sh
+docker run --rm --network none -v "$PWD:/workspace:ro" message-queue-dev sh -ec '
+  cmake -S . -B /tmp/build
+  cmake --build /tmp/build --target response_queue_test
+  ctest --test-dir /tmp/build -R "^response_wakeup$" --output-on-failure
+'
+```
+
 ## Start here
 
 - [Requirements](docs/requirements.md)

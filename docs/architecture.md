@@ -277,6 +277,26 @@ Malformed frames and socket errors remove only the affected client.
 A response for a removed ID returns false. The test supplies replies
 directly while worker dispatch and broker integration remain pending.
 
+## Worker response queue (Phase 5.5a)
+
+[ResponseQueue](../include/concurrency/ResponseQueue.hpp) combines a bounded
+`BlockingQueue<ResponseEnvelope>` with a non-blocking Linux `eventfd`.
+Each envelope owns a connection ID, request ID and encoded response body.
+The body follows the existing dispatcher format and excludes the frame length.
+The queue limits both item count and individual body size.
+
+Workers release broker locks before calling `push()`, which waits for space.
+An accepted push signals the descriptor after inserting the response.
+The consumer watches for `EPOLLIN` and calls `drain()`. This clears the
+counter first so a concurrent push can trigger another wakeup. A batch
+contains at most the queue capacity, giving other sockets a turn. Multiple
+signals can merge, and a wakeup can yield an empty batch.
+
+Call `shutdown()` before joining workers if the consumer stops draining.
+This releases blocked producers, signals the consumer and preserves queued
+responses. Join all users before destroying the queue. The standalone test
+uses the worker pool and epoll directly. EventLoop integration is pending.
+
 ## Intended system overview
 
 ```mermaid
