@@ -3,6 +3,7 @@
 #include "protocol/Record.hpp"
 
 #include <filesystem>
+#include <span>
 #include <sys/types.h>
 #include <vector>
 
@@ -19,6 +20,7 @@ namespace mq
         AppendLog &operator=(const AppendLog &) = delete;
 
         void append(const Record &record);
+        void appendBatch(std::span<const Record> records);
         Record read(std::uint64_t offset) const;
         std::uint64_t nextOffset() const noexcept { return boundaries_.size() - 1; }
 

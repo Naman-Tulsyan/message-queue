@@ -66,4 +66,14 @@ int main()
     const auto end = reopened.fetch(4);
     assert(!end);
     expectError<std::out_of_range>([&] { reopened.fetch(5); });
+
+    mq::OffsetRange x{}, y{};
+    std::thread batch_writer([&] { x = reopened.publishBatch({{"", "x1"}, {"", "x2"}}); });
+    y = reopened.publishBatch({{"", "y1"}, {"", "y2"}});
+    batch_writer.join();
+    assert((x.first == 4 && y.first == 6) || (x.first == 6 && y.first == 4));
+    assert(x.last == x.first + 1 && y.last == y.first + 1);
+    const auto x2 = reopened.fetch(x.last);
+    const auto y2 = reopened.fetch(y.last);
+    assert(x2 && x2->message.payload == "x2" && y2 && y2->message.payload == "y2");
 }

@@ -93,6 +93,11 @@ namespace mq
         return lookup(name)->publish(partition_id, std::move(message));
     }
 
+    OffsetRange Broker::publishBatch(const std::string &name, std::uint32_t partition_id, std::vector<Message> messages)
+    {
+        return lookup(name)->publishBatch(partition_id, std::move(messages));
+    }
+
     std::optional<Record> Broker::fetch(const std::string &name, std::uint32_t partition_id,
                                         std::uint64_t offset) const
     {

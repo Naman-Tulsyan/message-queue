@@ -40,10 +40,20 @@ namespace mq
 
     PublishResult Producer::publish(std::string topic, std::uint32_t partition_id, Message message)
     {
+        std::vector<Message> messages;
+        messages.push_back(std::move(message));
+        const auto response = publishBatch(std::move(topic), partition_id, std::move(messages));
+        if (response.status != Status::Ok)
+            return {response.status, {}, {}};
+        return {Status::Ok, response.offsets->first, partition_id};
+    }
+
+    PublishResponse Producer::publishBatch(std::string topic, std::uint32_t partition_id,
+                                            std::vector<Message> messages)
+    {
         const auto limit = client_.maxBodyBytes();
-        PublishRequest request{next_request_id_, std::move(topic), partition_id, {}};
-        request.messages.push_back(std::move(message));
-        const auto body = encodePublishRequest(request, {limit, 1, limit});
+        PublishRequest request{next_request_id_, std::move(topic), partition_id, std::move(messages)};
+        const auto body = encodePublishRequest(request, {limit, max_publish_messages, limit});
 
         ++next_request_id_;
         const auto response = decodePublishResponse(client_.request(body));
@@ -52,12 +62,11 @@ namespace mq
             if (cached_ && cached_->topic == request.topic &&
                 (response.status == Status::UnknownTopic || response.status == Status::UnknownPartition))
                 cached_.reset();
-            return {response.status, {}, {}};
+            return response;
         }
 
-        // A single published message must have exactly one assigned offset.
-        if (response.offsets->first != response.offsets->last)
-            throw std::runtime_error("Unexpected offset range for single publish");
-        return {Status::Ok, response.offsets->first, partition_id};
+        if (response.offsets->last - response.offsets->first != request.messages.size() - 1)
+            throw std::runtime_error("Unexpected offset range for publish batch");
+        return response;
     }
 }

@@ -82,12 +82,6 @@ namespace mq
         std::vector<Message> messages;
     };
 
-    struct OffsetRange
-    {
-        std::uint64_t first;
-        std::uint64_t last;
-    };
-
     struct PublishResponse
     {
         std::uint32_t request_id;

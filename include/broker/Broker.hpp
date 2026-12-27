@@ -24,6 +24,7 @@ namespace mq
         void createTopic(const std::string &name, std::uint32_t partition_count);
         std::size_t partitionCount(const std::string &name) const;
         std::uint64_t publish(const std::string &name, std::uint32_t partition_id, Message message);
+        OffsetRange publishBatch(const std::string &name, std::uint32_t partition_id, std::vector<Message> messages);
         std::optional<Record> fetch(const std::string &name, std::uint32_t partition_id,
                                     std::uint64_t offset) const;
 

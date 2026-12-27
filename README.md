@@ -7,7 +7,7 @@ A learning-oriented, single-node, persistent message broker for Linux. The proje
 - Multiple producers publish concurrently over TCP.
 - Multiple consumers process messages concurrently across topic partitions.
 - Consumers in one group share partition-level work; independent groups replay the same stream with independent offsets.
-- Messages persist in one log per partition and can be replayed by offset. Batching is planned for Phase 7.
+- Messages persist in one log per partition and can be replayed by offset. Publish batches share one flush per partition request.
 - A non-blocking Reactor and bounded mutex-based worker queues separate network I/O from broker operations.
 
 This is an original learning project, not a production-ready distributed broker. Replication, automatic broker failover and exactly-once processing are outside the current scope.
@@ -172,7 +172,7 @@ volume at the data path to keep them between containers.
 The server prints its port and serves multiple [binary requests](docs/protocol.md)
 on one connection. It exits when that client disconnects. Use the echo demo
 for plain-text netcat input. The broker supports topic creation, metadata
-lookup, one message per publish, at most one record per fetch and explicit
+lookup, up to 256 messages per publish, at most one record per fetch and explicit
 group claims, commits and releases.
 
 ## Run the concurrent Linux broker
@@ -282,6 +282,26 @@ from a configured macOS build.
 cmake --build build/host --target producer_test partition_routing_test dispatch_test
 ctest --test-dir build/host -R '^(producer_publish|partition_routing|broker_tcp)$' --output-on-failure
 ```
+
+### Publish a batch to one partition
+
+With an existing `mq::Producer producer` and an `orders` topic, send related
+events in order on partition 0.
+
+```cpp
+const auto ack = producer.publishBatch("orders", 0, {
+    {"order-7", "created"},
+    {"order-7", "paid"}
+});
+if (ack.status == mq::Status::Ok)
+    std::cout << ack.offsets->first << " through " << ack.offsets->last << '\n';
+```
+
+Supply 1–256 messages within the 1 MiB frame body limit. Group messages
+by partition before calling. A successful reply covers every offset in the
+inclusive range after one `fsync()`. Invalid batches fail before writing.
+After an I/O error or a lost reply, some or all records may already exist.
+Retrying can duplicate records.
 
 ## Fetch through the C++ Consumer
 
@@ -691,6 +711,43 @@ The comparison shows that socket buffering strongly affected this workload.
 It doesn't isolate the contribution of each direction or measure TCP ACK
 timing directly. The enabled fetch pass lasted only about 10 ms. Use longer
 runs for sustained throughput estimates.
+
+## Compare publish batch sizes
+
+Run from the project root in a Mac terminal with Docker Desktop running.
+
+```sh
+docker run --rm --network none -v "$PWD:/workspace:ro" message-queue-dev sh -ec '
+  cmake -S . -B /tmp/build -DCMAKE_BUILD_TYPE=Release
+  cmake --build /tmp/build --target single_message_benchmark --parallel 6
+  for round in 1 2 3; do
+    /tmp/build/single_message_benchmark /tmp/compare-$round --compare-publish
+  done
+'
+```
+
+Each pass uses one producer, no consumers and a fresh single-partition
+topic. The broker uses four workers, queue capacity 64 and one log flush
+per request. TCP_NODELAY is enabled at both ends. After 640 warm-up
+messages per size, the producer sends 12,800 measured messages with empty
+keys and 256-byte payloads. It waits for each ACK and verifies its range.
+The timer starts with a prepared batch and includes the client call and
+response checks. It excludes time spent collecting messages into batches.
+
+Three Release runs on the Docker setup above gave the following results.
+Each column reports the median of the three per-run values. Latency is per
+request, with 12,800, 800 and 200 samples respectively per run.
+
+| Messages/request | Seconds | Messages/s | Payload MB/s | p50 ms | p95 ms | p99 ms |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 5.771 | 2,218 | 0.568 | 0.428 | 0.712 | 0.883 |
+| 16 | 0.495 | 25,834 | 6.613 | 0.520 | 0.912 | 1.350 |
+| 64 | 0.139 | 92,155 | 23.592 | 0.654 | 1.003 | 1.455 |
+
+Batching spreads a round trip and a flush across multiple messages.
+The 64-message runs lasted only 0.128–0.211 seconds and ranged from
+60,706 to 100,328 messages/s. These short tests show the batching effect.
+Sustained throughput and latency under concurrent load remain unmeasured.
 
 ## Start here
 

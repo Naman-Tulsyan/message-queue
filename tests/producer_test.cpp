@@ -15,13 +15,13 @@ int main()
 
     std::thread peer([&] {
         auto connection = server.accept();
-        for (std::uint32_t id = 1; id <= 3; ++id)
+        for (std::uint32_t id = 1; id <= 4; ++id)
         {
             const auto body = mq::receiveFrame(connection, limit);
             assert(body);
-            const auto request = mq::decodePublishRequest(*body, {limit, 1, limit});
+            const auto request = mq::decodePublishRequest(*body, {limit, 2, limit});
             assert(request.request_id == id && request.topic == "orders");
-            assert(request.partition_id == 2 && request.messages.size() == 1);
+            assert(request.partition_id == 2 && request.messages.size() == (id == 4 ? 2 : 1));
             assert(request.messages.front().key == "k\0"s);
             assert(request.messages.front().payload == "\xff\0"s);
 
@@ -43,5 +43,13 @@ int main()
     const auto result = producer.publish("orders", 2, message);
     assert(result.status == mq::Status::Ok && result.offset == offset);
     expectError<std::runtime_error>([&] { (void)producer.publish("orders", 2, message); });
+    expectError<std::invalid_argument>([&] { (void)producer.publishBatch("orders", 2, {}); });
+    expectError<std::invalid_argument>([&] {
+        (void)producer.publishBatch("orders", 2, std::vector<mq::Message>(257));
+    });
+    expectError<std::length_error>([&] {
+        (void)producer.publishBatch("orders", 2, {{}, {"", std::string(25, 'x')}});
+    });
+    expectError<std::runtime_error>([&] { (void)producer.publishBatch("orders", 2, {message, message}); });
     peer.join();
 }

@@ -123,15 +123,18 @@ NOT_OWNER when the connection lacks the specified group partition claim.
 ### Blocking dispatcher limits (Phase 4.4)
 
 The executable accepts 1 MiB frame bodies and at most 128 partitions per
-CREATE_TOPIC request. PUBLISH accepts exactly one message. A batch is
-rejected before any write. Key and payload together must leave 44 bytes
-for the FETCH response header, record fields and next offset.
+CREATE_TOPIC request. PUBLISH accepts 1–256 messages for one partition
+within the frame limit. Each key and payload together must leave 44 bytes
+for the FETCH response header, record fields and next offset. Both broker
+modes reject invalid batches before writing. A successful response covers
+the whole batch in request order after one log flush. Recovery after an
+interrupted write can retain a complete prefix of an unacknowledged batch.
 
 FETCH accepts a positive record count and a byte budget up to 1 MiB minus
 20 bytes. A response returns up to one record. If that record exceeds the
 requested budget, the result is INVALID_REQUEST. At log end an empty
 success preserves the start offset. Reading beyond it returns OFFSET_OUT_OF_RANGE.
-Group names are validated but do not yet control access or track progress.
+FETCH requires a claim on the same connection for the group, topic and partition.
 
 Malformed bodies with a valid version, operation and request ID get
 INVALID_REQUEST and the session can continue. Invalid framing, incomplete

@@ -119,7 +119,7 @@ a publish may already have succeeded. Calls block without a timeout.
 [Producer](../include/clients/Producer.hpp) borrows a TcpClient. Calls on
 the same connection must be serialized. The caller can pick the partition
 or use the message key.
-Each producer numbers requests starting at one and encodes one message
+Each producer numbers requests starting at one and encodes messages
 using the client's frame limit. A local encoding failure consumes no ID.
 The broker enforces its own record and fetch size limits.
 
@@ -127,6 +127,26 @@ TcpClient validates the reply header. Producer decodes the acknowledgment
 and requires identical first and last offsets for a single message. Broker
 errors carry a status and no offset. A missing or malformed acknowledgment
 leaves the publish outcome uncertain, so the producer does not retry.
+
+## Batch publishing (Phase 7.3)
+
+`Producer::publishBatch(topic, partition, messages)` sends one PUBLISH
+frame. It verifies that the inclusive offset range has exactly as many
+entries as the request. The single-message API uses the same path.
+The dispatcher validates the entire frame before passing the messages
+through Broker and Topic to one Partition.
+
+The partition holds its mutex while assigning contiguous offsets, giving
+the records a common timestamp, and calling `AppendLog::appendBatch()`.
+The log assembles the encoded records in one buffer and prepares the index
+entries before writing. The ordinary record format stays unchanged. A
+successful write loop and one successful fsync precede the ACK. Larger
+batches hold the partition lock longer and require extra buffer space.
+
+On write or flush failure the log restores its previous in-memory index
+and refuses further appends until reopened. Recovery retains complete
+records and truncates a valid incomplete tail. A failed batch can therefore
+leave some or all of its records on disk. Retrying can duplicate them.
 
 ## Producer metadata discovery (Phase 4.6)
 

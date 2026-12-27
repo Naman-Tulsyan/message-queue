@@ -129,18 +129,33 @@ namespace mq
 
     void AppendLog::append(const Record &record)
     {
+        appendBatch({&record, 1});
+    }
+
+    void AppendLog::appendBatch(std::span<const Record> records)
+    {
         if (failed_)
             throw std::logic_error("Log requires recovery after an I/O failure");
-        if (record.offset != nextOffset())
-            throw std::invalid_argument("Unexpected record offset");
+        if (records.empty())
+            throw std::invalid_argument("Empty record batch");
 
-        const auto bytes = encodeRecord(record, max_record_bytes_);
+        // Finish validation and allocation before writing any part of the batch.
+        std::string bytes;
+        std::vector<off_t> ends;
+        ends.reserve(records.size());
         const auto start = boundaries_.back();
-        if (bytes.size() > static_cast<std::uint64_t>(std::numeric_limits<off_t>::max() - start))
-            throw std::length_error("Log exceeds file offset range");
+        for (const auto &record : records)
+        {
+            if (record.offset != nextOffset() + ends.size())
+                throw std::invalid_argument("Unexpected record offset");
+            bytes += encodeRecord(record, max_record_bytes_);
+            if (bytes.size() > static_cast<std::uint64_t>(std::numeric_limits<off_t>::max() - start))
+                throw std::length_error("Log exceeds file offset range");
+            ends.push_back(start + static_cast<off_t>(bytes.size()));
+        }
 
-        // Allocate before writing so allocation failure cannot leave an unindexed record.
-        boundaries_.push_back(start + static_cast<off_t>(bytes.size()));
+        const auto previous_size = boundaries_.size();
+        boundaries_.insert(boundaries_.end(), ends.begin(), ends.end());
         try
         {
             writeAll(fd_, bytes);
@@ -149,7 +164,7 @@ namespace mq
         catch (...)
         {
             // Some bytes may already be on disk. Never append behind an uncertain tail.
-            boundaries_.pop_back();
+            boundaries_.resize(previous_size);
             failed_ = true;
             throw;
         }

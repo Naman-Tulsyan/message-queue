@@ -163,8 +163,14 @@ Release runs with the same payload and fsync policy. Normal socket defaults
 are unchanged. All 27 macOS tests and 34 Linux Docker tests in each of
 Debug and Release passed.
 
-Next, implement bounded publish batches with one flush per batch. Keep
-TCP_NODELAY consistent across comparisons. Segmentation, sparse
+Phase 7.3 added single-partition publish batches of 1–256 messages within
+the existing frame limit. The Linux storage test counted one fsync for a
+three-record batch and verified recovery after a partial second record.
+All 27 macOS tests and 34 Linux Docker tests in each of Debug and Release
+passed. Three [Release comparisons](../README.md#compare-publish-batch-sizes)
+measured 1, 16 and 64 messages per request with TCP_NODELAY enabled.
+
+Next, implement bounded fetch batches. Segmentation, sparse
 indexing, retention, cross-request group commit and topic deletion are deferred.
 
 Follow the dependencies below. Each phase is split into small, testable increments; do not implement a whole phase in one response unless the owner explicitly requests it. Start with a working storage engine, then broker core, then network. Every increment must compile/test before progressing.

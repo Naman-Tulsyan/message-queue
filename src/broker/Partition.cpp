@@ -12,15 +12,27 @@ namespace mq
 
     std::uint64_t Partition::publish(Message message)
     {
-        using namespace std::chrono;
+        std::vector<Message> messages;
+        messages.push_back(std::move(message));
+        return publishBatch(std::move(messages)).first;
+    }
 
-        // RAII (resource acquisition is initialization) lock to ensure thread safety when accessing the log
+    OffsetRange Partition::publishBatch(std::vector<Message> messages)
+    {
+        using namespace std::chrono;
+        if (messages.empty() || messages.size() > max_publish_messages)
+            throw std::invalid_argument("Invalid publish message count");
+
+        std::vector<Record> records;
+        records.reserve(messages.size());
+        // One lock keeps competing writers out of the entire offset range.
         std::lock_guard lock(mutex_);
-        const auto offset = log_.nextOffset();
-        const auto now = system_clock::now().time_since_epoch();
-        const auto timestamp = duration_cast<milliseconds>(now).count();
-        log_.append({offset, static_cast<std::uint64_t>(timestamp), std::move(message)});
-        return offset;
+        const auto first = log_.nextOffset();
+        const auto timestamp = duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
+        for (auto &message : messages)
+            records.push_back({first + records.size(), static_cast<std::uint64_t>(timestamp), std::move(message)});
+        log_.appendBatch(records);
+        return {first, records.back().offset};
     }
 
     std::uint64_t Partition::nextOffset() const

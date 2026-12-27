@@ -138,7 +138,7 @@ int main(int argc, char **argv)
         return 0;
     }
     assert(argc == 2);
-    const mq::PublishLimits publish_limits{1024, 2, 128};
+    const mq::PublishLimits publish_limits{8192, 257, 128};
     const mq::Message message{"k", "a\0b"s};
 
     session(argv[1], temp.path, [&](mq::TcpClient &client) {
@@ -174,7 +174,7 @@ int main(int argc, char **argv)
         assert(unknown.status == Status::UnknownTopic && !unknown.offset);
         const auto invalid = producer.publish("orders", 2, message);
         assert(invalid.status == Status::UnknownPartition && !invalid.offset);
-        const auto batch = publish({5, "orders", 1, {message, message}});
+        const auto batch = publish({5, "orders", 1, std::vector<mq::Message>(257, message)});
         assert(batch.status == Status::InvalidRequest);
         // Fits the publish frame but would exceed the 1 MiB fetch response by one byte.
         constexpr std::uint32_t cap = 1024 * 1024;
@@ -189,6 +189,8 @@ int main(int argc, char **argv)
         assert(other.offset == 0 && next.offset == 1);
         const auto routed = producer.publish("orders", {"a", "before restart"});
         assert(routed.partition_id == 0 && routed.offset == 2);
+        const auto pair = producer.publishBatch("orders", 0, {message, {"", "last"}});
+        assert(pair.status == Status::Ok && pair.offsets->first == 3 && pair.offsets->last == 4);
         const auto saved = groupRequest(client, {Operation::CommitOffset, 15, "g", "orders", 0, 1});
         assert(saved.status == Status::Ok && saved.next_offset == 1);
         const auto backwards = groupRequest(client, {Operation::CommitOffset, 16, "g", "orders", 0, 0});
@@ -226,11 +228,18 @@ int main(int argc, char **argv)
 
         mq::Producer fresh(client);
         const auto routed = fresh.publish("orders", {"a", "after restart"});
-        assert(routed.partition_id == 0 && routed.offset == 3);
+        assert(routed.partition_id == 0 && routed.offset == 5);
         const auto before = other.fetch();
+        const auto middle = other.fetch();
+        const auto last = other.fetch();
+        assert(middle.records.size() == 1 && middle.records.front().message.payload == message.payload);
+        assert(last.records.size() == 1 && last.records.front().message.payload == "last");
         const auto after = other.fetch();
         assert(before.records.size() == 1 && before.records.front().message.payload == "before restart");
         assert(after.records.size() == 1 && after.records.front().message.payload == "after restart");
+
+        const auto full = fresh.publishBatch("orders", 0, std::vector<mq::Message>(256, message));
+        assert(full.status == Status::Ok && full.offsets->first == 6 && full.offsets->last == 261);
 
         const mq::FetchLimits limits{1, 128};
         const auto ahead = mq::encodeFetchRequest({20, "g", "orders", 1, 2, limits}, limits);

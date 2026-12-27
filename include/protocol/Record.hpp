@@ -7,6 +7,14 @@
 namespace mq
 {
 
+    inline constexpr std::uint32_t max_publish_messages = 256;
+
+    struct OffsetRange
+    {
+        std::uint64_t first;
+        std::uint64_t last;
+    };
+
     struct Record
     {
         // {} means default initialization, which is zero for integers. equivalent to Record() = default;

@@ -68,12 +68,12 @@ namespace mq
             {
                 // Allow for storage framing (28) and a future FETCH reply (20 + 24).
                 const auto max_message = std::min(limits.max_record_bytes - 28, limits.max_body_bytes - 44);
-                auto request = decodePublishRequest(body, {limits.max_body_bytes, 1, max_message});
+                auto request = decodePublishRequest(body, {limits.max_body_bytes, max_publish_messages, max_message});
                 if (request.partition_id >= broker.partitionCount(request.topic))
                     return errorResponse(header, Status::UnknownPartition);
-                const auto offset = broker.publish(request.topic, request.partition_id,
-                                                   std::move(request.messages.front()));
-                return encodePublishResponse({id, Status::Ok, OffsetRange{offset, offset}});
+                const auto range = broker.publishBatch(request.topic, request.partition_id,
+                                                       std::move(request.messages));
+                return encodePublishResponse({id, Status::Ok, range});
             }
             case Operation::Fetch:
             {

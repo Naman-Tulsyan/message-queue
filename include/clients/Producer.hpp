@@ -21,6 +21,9 @@ namespace mq
         [[nodiscard]] PublishResult publish(std::string topic, Message message);
         [[nodiscard]] PublishResult publish(std::string topic, std::uint32_t partition_id, Message message);
 
+        [[nodiscard]] PublishResponse publishBatch(std::string topic, std::uint32_t partition_id,
+                                                   std::vector<Message> messages);
+
     private:
         struct TopicMetadata
         {

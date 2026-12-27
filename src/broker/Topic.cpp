@@ -55,6 +55,11 @@ namespace mq
         return partitions_.at(partition_id)->publish(std::move(message));
     }
 
+    OffsetRange Topic::publishBatch(std::uint32_t partition_id, std::vector<Message> messages)
+    {
+        return partitions_.at(partition_id)->publishBatch(std::move(messages));
+    }
+
     std::uint64_t Topic::nextOffset(std::uint32_t partition_id) const
     {
         return partitions_.at(partition_id)->nextOffset();
