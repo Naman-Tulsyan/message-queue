@@ -185,10 +185,16 @@ test verified saved progress after clean shutdown. All 27 macOS tests and
 35 Linux Docker tests in each of Debug and Release passed, plus five extra
 end_to_end runs per Linux build.
 
-Next, test abrupt broker process termination after acknowledged writes and
-verify restart and replay (8.2).
-Segmentation, sparse
-indexing, retention, cross-request group commit and topic deletion are deferred.
+Phase 8.2 verified [broker process crash recovery](../README.md#test-recovery-after-a-broker-process-crash)
+after a publish ACK and an offset commit ACK. Two SIGKILL restarts preserved
+the acknowledged records and committed offsets, replayed uncommitted work
+and allowed appends to resume. Power loss remains untested. All 27 macOS
+tests and 36 Linux Docker tests in each of Debug and Release passed, plus
+five extra broker_crash_recovery runs per Linux build.
+
+Next, consolidate the architecture, benchmark findings and interview materials.
+Segmentation, sparse indexing, retention, cross-request group commit and topic
+deletion are deferred.
 
 Follow the dependencies below. Each phase is split into small, testable increments; do not implement a whole phase in one response unless the owner explicitly requests it. Start with a working storage engine, then broker core, then network. Every increment must compile/test before progressing.
 

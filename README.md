@@ -643,6 +643,36 @@ docker run --rm --network none -v "$PWD:/workspace:ro" message-queue-dev sh -ec 
 '
 ```
 
+## Test recovery after a broker process crash
+
+Run this in the Mac terminal from the repository root with Docker Desktop
+running. The [Linux test](tests/dispatch_test.cpp) launches its own broker
+processes and uses a temporary data directory inside the container.
+
+```sh
+docker run --rm --network none -v "$PWD:/workspace:ro" message-queue-dev sh -ec '
+  cmake -S . -B /tmp/build -DCMAKE_BUILD_TYPE=Release
+  cmake --build /tmp/build --target dispatch_test --parallel 6
+  ctest --test-dir /tmp/build -R "^broker_crash_recovery$" --repeat until-fail:5 --output-on-failure
+'
+```
+
+Each run starts `broker --serve` three times on the same directory.
+
+1. Publish records 0 and 1. The analytics group processes record 0, commits
+   next offset 1, then fetches record 1 without committing it. Publish
+   records 2 and 3 and send `SIGKILL` after the batch acknowledgement.
+2. Restart. A fresh group verifies the keys, payloads and offsets of all
+   four records. Analytics resumes at 1 and reads records 1–3. Send
+   `SIGKILL` again after the broker acknowledges next offset 4.
+3. Restart. Analytics resumes at offset 4 and receives an empty fetch. Verify
+   the next publish receives offset 4 and the consumer can fetch it.
+
+The test verifies both termination signals with `waitpid`. The broker uses
+`fsync()` before acknowledging each publish batch and each advancing offset
+commit. The operating system and its page cache survive this test. Power loss
+and storage device failure remain untested.
+
 ## Phase 7 single-message baseline
 
 Run the [benchmark](benchmarks/single_message.cpp) from the repository root

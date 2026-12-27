@@ -7,11 +7,13 @@
 #include <csignal>
 #include <string_view>
 #include <sys/wait.h>
+#include <vector>
 
 namespace
 {
     // Run the actual executable and read the ephemeral port from its startup line.
-    void withBroker(const char *executable, const char *mode, const fs::path &data, auto run)
+    void withBroker(const char *executable, const char *mode, const fs::path &data, auto run,
+                    int expected_signal = 0)
     {
         int output[2];
         const auto result = ::pipe(output);
@@ -40,7 +42,11 @@ namespace
 
         int status{};
         const auto waited = ::waitpid(pid, &status, 0);
-        assert(waited == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+        assert(waited == pid);
+        if (expected_signal)
+            assert(WIFSIGNALED(status) && WTERMSIG(status) == expected_signal);
+        else
+            assert(WIFEXITED(status) && WEXITSTATUS(status) == 0);
     }
 
     void session(const char *executable, const fs::path &data, auto run)
@@ -57,6 +63,88 @@ namespace
         const auto result = mq::decodeGroupResponse(reply);
         assert(result.operation == request.operation && result.request_id == request.request_id);
         return result;
+    }
+
+    void testCrashRecovery(const char *executable, const fs::path &data)
+    {
+        using mq::Status;
+        const std::vector<mq::Message> messages{
+            {"a", "created"}, {"a", "paid"}, {"b", "created"}, {"b", "paid"}};
+
+        auto checkRecords = [&](const mq::FetchResponse &batch, std::size_t first, std::size_t end) {
+            assert(batch.status == Status::Ok && batch.next_offset == end);
+            assert(batch.records.size() == end - first);
+            for (auto i = first; i < end; ++i)
+            {
+                const auto &record = batch.records[i - first];
+                assert(record.offset == i && record.message.key == messages[i].key);
+                assert(record.message.payload == messages[i].payload);
+            }
+        };
+
+        withBroker(executable, "--serve", data, [&](std::uint16_t port, pid_t pid) {
+            mq::TcpClient writer(port);
+            const auto create = mq::encodeRequest({mq::Operation::CreateTopic, 1, "orders", 1});
+            const auto created = mq::decodeResponse(writer.request(create));
+            assert(created.status == Status::Ok);
+            mq::Producer producer(writer);
+            const auto first = producer.publishBatch("orders", 0, {messages[0], messages[1]});
+            assert(first.status == Status::Ok && first.offsets->first == 0 && first.offsets->last == 1);
+
+            mq::TcpClient reader(port);
+            mq::Consumer consumer(reader, "analytics", "orders", 0);
+            const auto claim = consumer.claim();
+            assert(claim.next_offset == 0);
+            const auto processed = consumer.fetch();
+            checkRecords(processed, 0, 1);
+            const auto saved = consumer.commit();
+            assert(saved.status == Status::Ok && saved.next_offset == 1);
+            const auto uncommitted = consumer.fetch();
+            checkRecords(uncommitted, 1, 2);
+
+            // Leave both sockets open and interrupt the broker at the publish ACK.
+            const auto last = producer.publishBatch("orders", 0, {messages[2], messages[3]});
+            assert(last.status == Status::Ok && last.offsets->first == 2 && last.offsets->last == 3);
+            const auto sent = ::kill(pid, SIGKILL);
+            assert(sent == 0);
+        }, SIGKILL);
+
+        withBroker(executable, "--serve", data, [&](std::uint16_t port, pid_t pid) {
+            mq::TcpClient reader(port);
+            mq::Consumer audit(reader, "audit", "orders", 0);
+            const auto start = audit.claim();
+            assert(start.next_offset == 0);
+            const auto all = audit.fetch({8, 1024});
+            checkRecords(all, 0, 4);
+
+            mq::Consumer resumed(reader, "analytics", "orders", 0);
+            const auto claim = resumed.claim();
+            assert(claim.next_offset == 1);
+            const auto replay = resumed.fetch({8, 1024});
+            checkRecords(replay, 1, 4);
+            const auto saved = resumed.commit();
+            assert(saved.status == Status::Ok && saved.next_offset == 4);
+            const auto sent = ::kill(pid, SIGKILL);
+            assert(sent == 0);
+        }, SIGKILL);
+
+        withBroker(executable, "--serve", data, [&](std::uint16_t port, pid_t pid) {
+            mq::TcpClient client(port);
+            mq::Consumer resumed(client, "analytics", "orders", 0);
+            const auto claim = resumed.claim();
+            assert(claim.next_offset == 4);
+            const auto end = resumed.fetch();
+            checkRecords(end, 4, 4);
+
+            mq::Producer producer(client);
+            const auto next = producer.publish("orders", 0, {"b", "shipped"});
+            assert(next.status == Status::Ok && next.offset == 4);
+            const auto appended = resumed.fetch();
+            assert(appended.status == Status::Ok && appended.records.size() == 1);
+            assert(appended.records.front().offset == 4 && appended.records.front().message.payload == "shipped");
+            const auto sent = ::kill(pid, SIGTERM);
+            assert(sent == 0);
+        });
     }
 
     void testConcurrentServer(const char *executable, const fs::path &data)
@@ -135,6 +223,11 @@ int main(int argc, char **argv)
     if (argc == 3 && std::string_view(argv[2]) == "--serve")
     {
         testConcurrentServer(argv[1], temp.path);
+        return 0;
+    }
+    if (argc == 3 && std::string_view(argv[2]) == "--crash-recovery")
+    {
+        testCrashRecovery(argv[1], temp.path);
         return 0;
     }
     assert(argc == 2);
