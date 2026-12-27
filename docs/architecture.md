@@ -86,9 +86,7 @@ frame before another writer uses the same connection.
 [ProtocolCodec](../include/protocol/ProtocolCodec.hpp) converts CREATE_TOPIC,
 GET_METADATA, PUBLISH and FETCH requests and responses to and from binary frame
 bodies independently of sockets and storage. PUBLISH and FETCH support
-bounded arrays on the wire. The broker API still appends or fetches one
-record per call. The echo demo still uses
-raw bytes.
+bounded arrays on the wire and in the broker API. The echo demo uses raw bytes.
 
 ## Blocking broker dispatch (Phase 4.4)
 
@@ -166,8 +164,8 @@ local next fetch offset for one group, topic and partition. A successful
 `claim()` restores the committed offset, initially zero. Calls sharing a connection must be serialized.
 `fetch()` requests one record and reserves 20 bytes of the client's frame
 limit for the response header, count and next offset. `fetch(FetchLimits)`
-accepts tighter byte budgets and explicit record counts. The blocking broker
-currently returns at most one record per request.
+accepts tighter byte budgets and explicit record counts. Both server modes
+return up to 256 records per request.
 
 The codec checks continuity within the batch. Consumer verifies that the
 first record matches the requested offset, or that an empty response repeats
@@ -177,6 +175,21 @@ does not acknowledge processing. Call `commit()` after processing everything
 fetched so far. The client checks that the broker echoes the requested next
 offset. Calling `claim()` again resets the cursor to committed progress.
 `release()` gives up ownership without committing.
+
+## Batch fetching (Phase 7.4)
+
+After checking ownership, the dispatcher calls `fetchBatch()` through Broker,
+Topic and Partition. The partition holds its mutex while `AppendLog::readBatch()`
+walks the in-memory offset index and reads the selected range. Each stored
+record occupies four bytes more than its FETCH encoding because the log
+includes a length prefix. The index lets the broker stop before reading a
+record that would exceed the remaining budget.
+
+The log reads the contiguous range into one buffer, retries short reads,
+and decodes each indexed slice in order. The dispatcher advances the next
+offset by the returned count. The partition lock is released before response
+encoding. Larger batches share one round trip and hold the lock longer.
+The count and byte limits bound this work.
 
 ## Bounded queue (Phase 5.1)
 

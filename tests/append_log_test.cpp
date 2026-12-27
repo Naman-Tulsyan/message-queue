@@ -158,6 +158,14 @@ int main()
         assert(reopened.nextOffset() == batch.size());
         for (const auto &record : batch)
             assertRecord(reopened, record);
+        expectError<std::invalid_argument>([&] { (void)reopened.readBatch(0, {0, 128}); });
+        expectError<std::invalid_argument>([&] { (void)reopened.readBatch(0, {1, 0}); });
+        expectError<std::out_of_range>([&] { (void)reopened.readBatch(UINT64_MAX, {2, 128}); });
+        const auto exact = reopened.readBatch(0, {3, 52});
+        assert(exact.size() == 2 && exact[0].message.payload == first.message.payload);
+        assert(exact[1].offset == 1 && exact[1].message.payload.empty());
+        const auto rest = reopened.readBatch(2, {3, 128});
+        assert(rest.size() == 1 && rest.front().message.key == third.message.key);
     }
     testRecovery(temp.path / "recovery.log");
     std::ifstream file(path, std::ios::binary);

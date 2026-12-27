@@ -241,6 +241,33 @@ int main(int argc, char **argv)
         const auto full = fresh.publishBatch("orders", 0, std::vector<mq::Message>(256, message));
         assert(full.status == Status::Ok && full.offsets->first == 6 && full.offsets->last == 261);
 
+        const auto extra = fresh.publish("orders", 0, {"", "tail"});
+        assert(extra.offset == 262);
+        const auto capped = other.fetch({UINT32_MAX, 8192});
+        assert(capped.status == Status::Ok && capped.records.size() == 256 && other.nextOffset() == 262);
+        const auto tail = other.fetch({8, 128});
+        assert(tail.records.size() == 1 && tail.records.front().message.payload == "tail");
+        const auto end_batch = other.fetch({8, 1});
+        assert(end_batch.status == Status::Ok && end_batch.records.empty() && other.nextOffset() == 263);
+
+        // The first two records use 28 bytes each. The third needs 39.
+        mq::Consumer batched(client, "batched", "orders", 0);
+        const auto start = batched.claim();
+        assert(start.next_offset == 0);
+        const auto small_batch = batched.fetch({4, 27});
+        assert(small_batch.status == Status::InvalidRequest && batched.nextOffset() == 0);
+        const auto pair = batched.fetch({4, 56});
+        assert(pair.records.size() == 2 && pair.next_offset == 2);
+        const auto saved = batched.commit();
+        assert(saved.status == Status::Ok && saved.next_offset == 2);
+        const auto limited = batched.fetch({2, 1024});
+        assert(limited.records.size() == 2 && limited.records[0].message.payload == "before restart");
+        assert(limited.records[1].message.payload == message.payload && batched.nextOffset() == 4);
+        const auto reset = batched.claim();
+        assert(reset.next_offset == 2);
+        const auto replay_batch = batched.fetch({4, 66});
+        assert(replay_batch.records.size() == 1 && replay_batch.next_offset == 3);
+
         const mq::FetchLimits limits{1, 128};
         const auto ahead = mq::encodeFetchRequest({20, "g", "orders", 1, 2, limits}, limits);
         const auto beyond = mq::decodeFetchResponse(client.request(ahead), limits);

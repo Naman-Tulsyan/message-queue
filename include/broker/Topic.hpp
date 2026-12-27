@@ -23,6 +23,7 @@ namespace mq
         std::uint64_t publish(std::uint32_t partition_id, Message message);
         OffsetRange publishBatch(std::uint32_t partition_id, std::vector<Message> messages);
         std::uint64_t nextOffset(std::uint32_t partition_id) const;
+        std::vector<Record> fetchBatch(std::uint32_t partition_id, std::uint64_t offset, FetchLimits limits) const;
         std::optional<Record> fetch(std::uint32_t partition_id, std::uint64_t offset) const;
 
     private:

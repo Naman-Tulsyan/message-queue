@@ -15,6 +15,7 @@ namespace mq
         std::uint64_t publish(Message message);
         OffsetRange publishBatch(std::vector<Message> messages);
         std::uint64_t nextOffset() const;
+        std::vector<Record> fetchBatch(std::uint64_t offset, FetchLimits limits) const;
         // Exactly at the end returns nullopt. Beyond it throws std::out_of_range.
         std::optional<Record> fetch(std::uint64_t offset) const;
 

@@ -65,6 +65,11 @@ namespace mq
         return partitions_.at(partition_id)->nextOffset();
     }
 
+    std::vector<Record> Topic::fetchBatch(std::uint32_t partition_id, std::uint64_t offset, FetchLimits limits) const
+    {
+        return partitions_.at(partition_id)->fetchBatch(offset, limits);
+    }
+
     std::optional<Record> Topic::fetch(std::uint32_t partition_id, std::uint64_t offset) const
     {
         return partitions_.at(partition_id)->fetch(offset);

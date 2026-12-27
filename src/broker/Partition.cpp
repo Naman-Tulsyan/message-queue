@@ -41,6 +41,12 @@ namespace mq
         return log_.nextOffset();
     }
 
+    std::vector<Record> Partition::fetchBatch(std::uint64_t offset, FetchLimits limits) const
+    {
+        std::lock_guard lock(mutex_);
+        return log_.readBatch(offset, limits);
+    }
+
     std::optional<Record> Partition::fetch(std::uint64_t offset) const
     {
         std::lock_guard lock(mutex_);

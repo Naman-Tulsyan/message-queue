@@ -9,6 +9,14 @@ namespace mq
 
     inline constexpr std::uint32_t max_publish_messages = 256;
 
+    inline constexpr std::uint32_t max_fetch_records = 256;
+
+    struct FetchLimits
+    {
+        std::uint32_t max_records;
+        std::uint32_t max_bytes; // Combined encoded record bytes, excluding response overhead
+    };
+
     struct OffsetRange
     {
         std::uint64_t first;

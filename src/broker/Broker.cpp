@@ -98,6 +98,12 @@ namespace mq
         return lookup(name)->publishBatch(partition_id, std::move(messages));
     }
 
+    std::vector<Record> Broker::fetchBatch(const std::string &name, std::uint32_t partition_id,
+                                       std::uint64_t offset, FetchLimits limits) const
+    {
+        return lookup(name)->fetchBatch(partition_id, offset, limits);
+    }
+
     std::optional<Record> Broker::fetch(const std::string &name, std::uint32_t partition_id,
                                         std::uint64_t offset) const
     {

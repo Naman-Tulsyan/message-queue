@@ -170,7 +170,15 @@ All 27 macOS tests and 34 Linux Docker tests in each of Debug and Release
 passed. Three [Release comparisons](../README.md#compare-publish-batch-sizes)
 measured 1, 16 and 64 messages per request with TCP_NODELAY enabled.
 
-Next, implement bounded fetch batches. Segmentation, sparse
+Phase 7.4 added bounded fetches of up to 256 records per response. Tests
+cover exact byte limits, partial batches, replay, restart and end offsets.
+All 27 macOS tests and 34 Linux Docker tests in each of Debug and Release
+passed. Three [Release comparisons](../README.md#compare-fetch-batch-sizes)
+measured reads of the same preloaded backlog at 1, 16 and 64 records per
+request. Concurrent end-to-end throughput remains unmeasured.
+
+Next, verify the end-to-end workload and crash recovery in Phase 8.
+Segmentation, sparse
 indexing, retention, cross-request group commit and topic deletion are deferred.
 
 Follow the dependencies below. Each phase is split into small, testable increments; do not implement a whole phase in one response unless the owner explicitly requests it. Start with a working storage engine, then broker core, then network. Every increment must compile/test before progressing.

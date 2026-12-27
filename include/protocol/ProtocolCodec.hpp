@@ -94,12 +94,6 @@ namespace mq
     std::string encodePublishResponse(const PublishResponse &response);
     PublishResponse decodePublishResponse(std::string_view body);
 
-    struct FetchLimits
-    {
-        std::uint32_t max_records;
-        std::uint32_t max_bytes; // Combined encoded record bytes, excluding response overhead
-    };
-
     struct FetchRequest
     {
         std::uint32_t request_id;

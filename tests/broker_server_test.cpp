@@ -142,8 +142,10 @@ int main()
         mq::Consumer replay(reader, "replay", "orders", 1);
         const auto replay_claim = replay.claim();
         assert(replay_claim.status == mq::Status::Ok);
-        expectRecord(replay, 0, first);
-        expectRecord(replay, 1, second);
+        const auto batch = replay.fetch({8, 1024});
+        assert(batch.status == mq::Status::Ok && batch.records.size() == 2 && replay.nextOffset() == 2);
+        assert(batch.records[0].offset == 0 && batch.records[0].message.payload == first.payload);
+        assert(batch.records[1].offset == 1 && batch.records[1].message.payload == second.payload);
         const auto end = replay.fetch();
         assert(end.status == mq::Status::Ok && end.records.empty() && end.next_offset == 2);
     });

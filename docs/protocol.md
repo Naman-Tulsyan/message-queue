@@ -131,9 +131,12 @@ the whole batch in request order after one log flush. Recovery after an
 interrupted write can retain a complete prefix of an unacknowledged batch.
 
 FETCH accepts a positive record count and a byte budget up to 1 MiB minus
-20 bytes. A response returns up to one record. If that record exceeds the
-requested budget, the result is INVALID_REQUEST. At log end an empty
-success preserves the start offset. Reading beyond it returns OFFSET_OUT_OF_RANGE.
+20 bytes. Both server modes return the longest contiguous prefix that fits
+the requested count, requested bytes and a server cap of 256 records.
+Larger requested counts are accepted. A record that would exceed the budget
+stays at the next fetch offset. If even the first record cannot fit, the
+result is INVALID_REQUEST. At log end an empty success preserves the start
+offset. Reading beyond it returns OFFSET_OUT_OF_RANGE.
 FETCH requires a claim on the same connection for the group, topic and partition.
 
 Malformed bodies with a valid version, operation and request ID get

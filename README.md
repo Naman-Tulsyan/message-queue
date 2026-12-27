@@ -172,7 +172,7 @@ volume at the data path to keep them between containers.
 The server prints its port and serves multiple [binary requests](docs/protocol.md)
 on one connection. It exits when that client disconnects. Use the echo demo
 for plain-text netcat input. The broker supports topic creation, metadata
-lookup, up to 256 messages per publish, at most one record per fetch and explicit
+lookup, up to 256 messages per publish or fetch, and explicit
 group claims, commits and releases.
 
 ## Run the concurrent Linux broker
@@ -354,6 +354,19 @@ void readOrders(mq::TcpClient &client)
 consumer has reached the current end. Call `commit()` only after processing
 **all** records fetched so far. If processing fails, stop and claim again
 to replay from the saved offset. Releasing a claim never commits progress.
+
+### Fetch a batch
+
+After a successful claim, use `consumer.fetch({64, 64 * 1024})` to request
+up to 64 records with a combined 64 KiB budget. Each record costs 24 bytes
+plus its key and payload. Both broker modes return up to 256 records.
+`consumer.fetch()` still requests one.
+
+A short batch can mean the next record would exceed the budget. Continue
+from `nextOffset()` until an empty success. If the first record is too large,
+the broker returns `InvalidRequest` and the cursor stays put. Retry with a
+larger budget. Process the full batch before committing. If processing
+fails partway through, reclaim to replay from the last commit.
 
 Run the consumer and broker integration tests from a configured macOS build.
 
@@ -748,6 +761,41 @@ Batching spreads a round trip and a flush across multiple messages.
 The 64-message runs lasted only 0.128–0.211 seconds and ranged from
 60,706 to 100,328 messages/s. These short tests show the batching effect.
 Sustained throughput and latency under concurrent load remain unmeasured.
+
+## Compare fetch batch sizes
+
+Run in the Mac terminal from the repository root with Docker Desktop running.
+
+```sh
+docker run --rm --network none -v "$PWD:/workspace:ro" message-queue-dev sh -ec '
+  cmake -S . -B /tmp/build -DCMAKE_BUILD_TYPE=Release
+  cmake --build /tmp/build --target single_message_benchmark --parallel 6
+  for round in 1 2 3; do
+    /tmp/build/single_message_benchmark /tmp/fetch-$round --compare-fetch
+  done
+'
+```
+
+Each round preloads one partition with 134,400 records using 64-message
+publishes and a flush per publish. The producer disconnects before timing.
+One consumer reclaims the partition from offset zero for each batch size.
+It reads 6,400 warm-up records and times the next 128,000. The benchmark
+checks every offset and 256-byte payload. It uses a 64 KiB record budget,
+one outstanding request and TCP_NODELAY at both ends. No offsets are committed.
+
+Each column reports the median of three Release runs on the Docker setup
+above. Latency covers one fetch request, including validation. Each run
+measures 128,000, 8,000 and 2,000 requests respectively.
+
+| Records/request | Seconds | Records/s | Payload MB/s | p50 ms | p95 ms | p99 ms |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 10.724 | 11,936 | 3.056 | 0.0825 | 0.0944 | 0.1170 |
+| 16 | 0.726 | 176,398 | 45.158 | 0.0903 | 0.1001 | 0.1100 |
+| 64 | 0.212 | 604,026 | 154.631 | 0.1063 | 0.1185 | 0.1593 |
+
+The 64-record passes lasted 0.202–0.215 seconds. These rates describe
+short, potentially cached backlog reads. They exclude concurrent publishing,
+application processing and commit latency.
 
 ## Start here
 

@@ -77,7 +77,6 @@ namespace mq
             }
             case Operation::Fetch:
             {
-                // Allow larger requested counts, but serve at most one record.
                 const auto request = decodeFetchRequest(body, {UINT32_MAX, limits.max_body_bytes - 20});
                 if (request.partition_id >= broker.partitionCount(request.topic))
                     return errorResponse(header, Status::UnknownPartition);
@@ -88,12 +87,9 @@ namespace mq
                 FetchResponse response{id, Status::Ok, {}, request.start_offset};
                 try
                 {
-                    auto record = broker.fetch(request.topic, request.partition_id, request.start_offset);
-                    if (record)
-                    {
-                        response.records.push_back(std::move(*record));
-                        response.next_offset = request.start_offset + 1;
-                    }
+                    response.records = broker.fetchBatch(request.topic, request.partition_id,
+                                                         request.start_offset, request.limits);
+                    response.next_offset = request.start_offset + response.records.size();
                 }
                 catch (const std::out_of_range &)
                 {

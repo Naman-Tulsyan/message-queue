@@ -10,6 +10,7 @@
 #include <sys/file.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <utility>
 
 namespace mq
 {
@@ -168,6 +169,46 @@ namespace mq
             failed_ = true;
             throw;
         }
+    }
+
+    std::vector<Record> AppendLog::readBatch(std::uint64_t offset, FetchLimits limits) const
+    {
+        if (limits.max_records == 0 || limits.max_bytes == 0)
+            throw std::invalid_argument("Invalid fetch limits");
+        if (offset > nextOffset())
+            throw std::out_of_range("Record offset outside log");
+        if (offset == nextOffset())
+            return {};
+
+        // Each on-disk record has a four-byte size prefix omitted from FETCH.
+        const auto count = std::min(limits.max_records, max_fetch_records);
+        auto end = offset;
+        std::uint64_t remaining = limits.max_bytes;
+        while (end < nextOffset() && end - offset < count)
+        {
+            const auto size = static_cast<std::uint64_t>(boundaries_[end + 1] - boundaries_[end]) - 4;
+            if (size > remaining)
+                break;
+            remaining -= size;
+            ++end;
+        }
+        if (end == offset)
+            throw std::length_error("First record exceeds fetch byte budget");
+
+        const auto start = boundaries_[offset];
+        const auto bytes = readAt(fd_, start, boundaries_[end] - start);
+        std::vector<Record> records;
+        records.reserve(end - offset);
+        for (auto i = offset; i < end; ++i)
+        {
+            const auto length = boundaries_[i + 1] - boundaries_[i];
+            const auto slice = std::string_view(bytes).substr(boundaries_[i] - start, length);
+            auto record = decodeRecord(slice, max_record_bytes_);
+            if (record.offset != i)
+                throw std::runtime_error("Stored offset does not match index");
+            records.push_back(std::move(record));
+        }
+        return records;
     }
 
     Record AppendLog::read(std::uint64_t offset) const
