@@ -1,6 +1,6 @@
-# Proposed repository layout
+# Repository layout
 
-Create files incrementally as needed; this is a guide, not a requirement to scaffold empty classes or files.
+Headers live under `include/`. The source tree mirrors those modules except for the client library, which lives in `clients/`. The data tree shows an example after creating a two-partition topic.
 
 ```text
 message-queue/
@@ -11,7 +11,7 @@ message-queue/
 ├── .gitignore
 ├── include/
 │   ├── network/               # TcpServer, EventLoop, Connection
-│   ├── protocol/              # Message, Record, Request, Response, ProtocolCodec
+│   ├── protocol/              # Message, Record, ConsumerNames, ProtocolCodec
 │   ├── concurrency/           # BlockingQueue<T>, ThreadPool
 │   ├── broker/                # Broker, Topic, Partition, ConsumerAssignments
 │   ├── storage/               # AppendLog, RecordCodec, OffsetStore
@@ -26,11 +26,13 @@ message-queue/
 ├── clients/
 │   ├── TcpClient.cpp
 │   ├── Producer.cpp
-│   ├── Consumer.cpp
-│   └── examples/
+│   └── Consumer.cpp
 ├── tests/
-├── benchmarks/
+├── benchmarks/               # Single-operation comparisons and concurrent workload
 ├── docs/
+│   ├── benchmarks.md
+│   ├── clients.md
+│   ├── testing.md
 │   ├── requirements.md
 │   ├── design_decision.md
 │   ├── architecture.md
@@ -38,6 +40,7 @@ message-queue/
 │   ├── protocol.md
 │   ├── file_structure.md
 │   ├── implementation.md
+│   ├── interview.md
 │   └── codex.md
 └── data/                      # runtime, ignored by Git
     ├── topics/

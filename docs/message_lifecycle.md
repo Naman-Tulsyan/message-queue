@@ -1,96 +1,126 @@
-# Complete message lifecycle
+# Message lifecycle
+
+This walkthrough follows Linux `broker --serve`. The blocking `--serve-once`
+mode calls the same dispatcher on its only thread. It skips epoll, the pool
+and both queues.
 
 ## Publishing
 
-Example: producer publishes key customer123 and payload "Order 500 created" to orders/partition 0.
+Suppose `orders` partition 0 already contains offsets 0–3. The producer
+submits two messages for the same order. The client waits for a reply
+covering offsets 4 and 5. No consumer needs to be connected.
 
 ```mermaid
 sequenceDiagram
     participant P as Producer
-    participant N as Reactor
-    participant Q as Request queue
+    participant R as Reactor
+    participant Q as Task queue
     participant W as Worker
-    participant B as Broker / Partition
-    participant L as AppendLog / Disk
-    participant R as Response queue
-    P->>N: Serialized PUBLISH frame
-    N->>N: Buffer bytes, decode complete request
-    N->>Q: Request + connection ID
-    Q->>W: Dequeue
-    W->>B: Locate topic and partition
-    B->>B: Lock partition, assign next offset
-    B->>L: Append record / batch
-    L-->>B: Successful configured flush
-    B-->>W: Assigned offset(s)
-    W->>R: Response + connection ID
-    R-->>N: Notify Reactor
-    N-->>P: PUBLISH ACK
+    participant L as Partition and log
+    participant A as Response queue
+    P->>R: TCP frame with two messages
+    R->>R: Assemble frame and check common header
+    R->>Q: Submit task with connection ID and owned body
+    Q->>W: Pop task
+    W->>W: Decode PUBLISH and validate limits
+    W->>L: Select orders partition 0 and publish batch
+    L->>L: Lock, assign 4 and 5, append, fsync, unlock
+    L-->>W: Inclusive range 4 to 5
+    W->>A: Push IDs and encoded reply
+    W-->>R: Signal eventfd
+    R->>A: Drain queued replies
+    A-->>R: Response envelopes
+    R-->>P: Framed ACK on original connection
 ```
 
-1. Producer creates Message(key, payload); selects partition explicitly or by stable hash of the key using topic metadata.
-2. Producer encodes request ID, topic, partition, message(s) into a length-prefixed binary frame and sends through TCP.
-3. Reactor reads available bytes into the Connection input buffer; decoder validates and reconstructs a full Request.
-4. Reactor enqueues RequestEnvelope containing the owned Request and a stable connection ID.
-5. Worker dequeues, calls Broker, locates Topic and Partition, and acquires the partition mutex.
-6. Partition assigns logical offsets, creates records with timestamps and appends to its log. Flush before success or fetch visibility.
-7. Worker builds success response with assigned offset(s), or an explicit error on failure; release partition lock before submitting response.
-8. Worker enqueues response with connection ID and request ID, then wakes Reactor. Reactor serializes response and sends it fully, including handling partial writes.
-9. Producer treats success as acceptance according to the documented ACK policy; missing ACK is ambiguous and retries can cause duplicates.
+### Follow the bytes in the code
 
-Consumer presence is not required for publishing.
+1. [Producer::publishBatch](../clients/Producer.cpp) calls
+   [encodePublishRequest](../src/protocol/ProtocolCodec.cpp).
+   [TcpClient::request](../clients/TcpClient.cpp) uses
+   [sendFrame](../src/network/FrameIO.cpp) to write a four-byte length and
+   the body. A TCP read can return less than either part.
+2. [EventLoop::runOnce](../src/network/EventLoop.cpp) calls
+   [Connection::readRequest](../src/network/Connection.cpp) on read readiness.
+   The connection remembers partial reads. After one complete frame it
+   pauses reads until the reply has been sent.
+3. [dispatchOnce](../src/network/WorkerDispatch.cpp) checks the version,
+   opcode and request ID. It moves the body into a task and calls
+   `ThreadPool::trySubmit()`. If the queue is full, the Reactor queues
+   `OVERLOADED` directly. That request never reaches storage.
+4. A worker runs [dispatch](../src/broker/RequestDispatcher.cpp), decodes
+   the full operation and calls `Broker::publishBatch()`. The topic selects
+   the [partition](../src/broker/Partition.cpp). Its mutex protects offset
+   assignment through [AppendLog::appendBatch](../src/storage/AppendLog.cpp)
+   and the flush. Another writer cannot split the range.
+5. The worker encodes the reply and pushes a `ResponseEnvelope` into
+   [ResponseQueue](../src/concurrency/ResponseQueue.cpp) after releasing
+   broker locks. The queue owns the bytes. Writing to `eventfd` wakes
+   the **Reactor thread** waiting in epoll. Several signals can merge.
+6. The Reactor drains the queue, finds the socket by stable connection ID
+   and calls `Connection::queueResponse()` to add the frame length.
+   On `EPOLLOUT`, `flushResponse()` resumes from the first unsent byte.
+   The client checks the request ID and verifies the returned range.
+
+A lost reply leaves the publish outcome uncertain. An interrupted batch
+can leave a complete prefix in the log. Retrying can duplicate records.
 
 ## Consuming
 
-Example: analytics-group has committed next offset 4 on orders/P0. Consumer A explicitly claims that partition.
+The analytics group previously committed next offset 4. It can fetch both
+new messages in a single request. Each operation below uses the same TCP,
+worker and reply path as publishing.
 
 ```mermaid
 sequenceDiagram
-    participant C as Consumer A
-    participant N as Reactor
-    participant W as Worker / Broker
-    participant O as Assignment / OffsetStore
-    participant L as AppendLog
-    C->>N: CLAIM group, topic, partition
-    N->>W: Dispatch
-    W->>O: Validate ownership and get next offset
-    O-->>W: Next offset 4
-    W-->>N: Claim response
-    N-->>C: Offset 4
-    C->>N: FETCH from 4 with limits
-    N->>W: Dispatch fetch
-    W->>L: Look up record boundaries and read records
-    L-->>W: Record at offset 4
-    W-->>N: Fetch response
-    N-->>C: Message
-    C->>C: Application processes record
-    C->>N: COMMIT next offset 5
-    N->>W: Dispatch commit
-    W->>O: Validate assignment and persist progress
-    O-->>W: Success
-    W-->>N: Commit response
-    N-->>C: ACK
+    participant C as Consumer
+    participant B as Broker
+    participant G as Assignments and OffsetStore
+    participant L as Partition and log
+    C->>B: CLAIM analytics, orders, partition 0
+    B->>G: Read progress and acquire connection ownership
+    B-->>C: Resume at 4
+    C->>B: FETCH from 4 with count and byte limits
+    B->>G: Check connection owns this group partition
+    B->>L: Read contiguous indexed range
+    L-->>B: Records 4 and 5
+    B-->>C: Two records and local next offset 6
+    C->>C: Process both records
+    alt Commit acknowledged
+        C->>B: COMMIT_OFFSET 6
+        B->>G: Check owner, append offset and fsync
+        B-->>C: Committed next offset 6
+    else Disconnect before sending commit
+        B->>G: Release claims and retain offset 4
+    end
 ```
 
-Each dispatched operation uses the same request/response queues and Reactor path as publishing; the diagram abbreviates those steps.
+- [Consumer::claim](../clients/Consumer.cpp) sets the local cursor from
+  saved progress. A new group starts at zero. A competing connection
+  in the same group gets `CLAIM_CONFLICT`.
+- `fetch({64, 65536})` asks for up to 64 records within 64 KiB. The
+  [indexed read](../src/storage/AppendLog.cpp) stops before a record that
+  would exceed the budget. A successful empty response means the reader
+  reached the current end. The application decides when to poll again.
+- `commit()` sends the current cursor. Process all fetched records first.
+  If processing record 5 fails, stop and reclaim from 4. Processing record
+  4 twice is possible. Use an idempotent handler for external effects.
+- [Broker::commitOffset](../src/broker/Broker.cpp) checks the owner and
+  partition end. [OffsetStore](../src/storage/OffsetStore.cpp) rejects
+  backward movement. An identical commit succeeds without another write.
+  If a reply is lost, reclaim to learn the stored position.
+- Explicit `RELEASE` relinquishes one claim. A detected disconnect clears
+  the connection's claims. Neither action deletes messages. Another group
+  can independently read the same partition.
 
-- Claim returns the group's next offset, or earliest retained offset for a new group. Claim another partition if desired.
-- Fetch contains request ID, group, topic, partition, start offset and bounded count/byte limits. Validate current assignment. At log end return an empty batch; client backs off before retrying.
-- Broker uses the boundary index to locate the requested offset and reads up to the count and byte limits.
-- Consumer processes messages outside the broker. Commit only the next offset after a successfully processed contiguous prefix; do not skip unfinished records.
-- Broker validates ownership, offset bounds and monotonic progress, persists the offset update, and acknowledges only success.
-- On disconnect, ownership is released. On reconnect or replacement, claim and resume from stored progress. A crash after processing but before committing can cause a duplicate; this is at-least-once behavior.
-- A commit never deletes a message. Independent groups can replay the same log. Automatic retention is outside the current scope.
+## Three identifiers to remember
 
-## Data flow and state
+| Identifier | Who assigns it | What it does |
+| --- | --- | --- |
+| Connection ID | Reactor | Routes a reply and identifies a claim owner, even if a socket descriptor is reused |
+| Request ID | Client | Correlates an operation and reply on that connection |
+| Record offset | Partition | Identifies a position in one partition across restarts |
 
-| Boundary | Data |
-| --- | --- |
-| Client to Reactor | Binary request/frame bytes |
-| Reactor to worker | RequestEnvelope(connection ID, Request) |
-| Worker to broker | Typed publish/fetch/claim/commit operation |
-| Broker to partition | Message(s), fetch offset/limits |
-| Partition to storage | Record(s) with assigned metadata |
-| Disk to partition | Stored record bytes decoded into Records |
-| Worker to Reactor | ResponseEnvelope(connection ID, Response) |
-| Reactor to client | Binary response/frame bytes |
-| Consumer to OffsetStore via broker | Group/topic/partition and next offset |
+The broker stores each group's **next offset** by group, topic and partition.
+It reconstructs saved offsets at startup. Live connection ownership disappears
+when the broker exits. See the [crash test](testing.md#test-recovery-after-a-broker-process-crash).

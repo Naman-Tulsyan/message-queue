@@ -1,5 +1,38 @@
 # Architecture
 
+## Linux broker overview
+
+The Linux executable runs a single loopback TCP broker. In `--serve` mode
+one Reactor owns all live sockets. Four workers execute requests. The two
+bounded queues each hold up to 64 items by default in the executable.
+[Follow a message](message_lifecycle.md) for the call sequence.
+
+```mermaid
+flowchart TD
+    P[Producers] <-->|PUBLISH and ACK| N[EventLoop and Connection]
+    C[Consumers] <-->|CLAIM, FETCH, COMMIT_OFFSET, RELEASE| N
+    N -->|Frame body and connection ID| Q[Bounded task queue]
+    Q --> W[Worker pool and request dispatcher]
+    W --> B[Broker]
+    B --> T[Topic and partitions]
+    T --> L[(One log per partition)]
+    B --> M[(Topic metadata log)]
+    B --> A[In-memory consumer assignments]
+    B --> O[(Consumer offset log)]
+    W -->|Encoded reply and IDs| R[Bounded response queue]
+    R -->|Reactor drains replies| N
+    W -.->|Signal eventfd after enqueue| N
+```
+
+The dispatcher runs on the worker that took the task. A worker holds a
+partition lock during log I/O and releases it before waiting for response
+queue space. A slow flush can delay other operations on that partition.
+The shared offset store also serializes commits across partitions.
+
+See [component responsibilities](#components-and-responsibilities),
+[thread boundaries](#ownership-and-thread-boundaries) and
+[consumer group example](#multiple-consumers-example).
+
 ## Partition API (Phase 3.1)
 
 Each [Partition](../include/broker/Partition.hpp) owns one AppendLog and a
@@ -195,8 +228,7 @@ The count and byte limits bound this work.
 
 [BlockingQueue<T>](../include/concurrency/BlockingQueue.hpp) holds a fixed
 positive number of items in FIFO order. The capacity counts items, so frame
-and message byte limits still matter. The queue is tested in isolation.
-The blocking TCP server does not use it yet.
+and message byte limits still matter. The Linux worker pool and response queue each use one instance.
 
 | Operation | Open queue | After shutdown |
 | --- | --- | --- |
@@ -208,8 +240,8 @@ The blocking TCP server does not use it yet.
 A single mutex protects the queue and closed flag. Waiting releases the mutex
 and rechecks the predicate after reacquiring it. Each successful push wakes
 one reader and each pop wakes one writer. The try operations can briefly wait
-for the mutex but never wait for data or space. The future Reactor can use
-them to handle overload without waiting for worker progress.
+for the mutex but never wait for data or space. The Reactor uses them
+to handle overload without waiting for worker progress.
 
 Rejected pushes leave the supplied object untouched. Items must have a
 nonthrowing move constructor so a pop can safely transfer ownership.
@@ -344,7 +376,7 @@ the queue's eventfd and client IDs start at 2.
 2. That thread calls `drain()`, then `queueResponse()` for each envelope.
    With one outstanding request per socket, the connection ID selects the
    destination. The loop leaves the encoded body untouched and does not
-   validate the protocol request ID. Replies for removed IDs are ignored.
+   validate the protocol request ID. A late reply triggers another cleanup of that ID’s claims.
 3. On a subsequent `EPOLLOUT`, the Reactor calls `flushResponse()` and
    resumes reads when the reply is fully sent.
 
@@ -509,30 +541,6 @@ the flush finishes. A replacement must acquire that mutex before reading
 the saved offset. If cleanup wins the ownership check, the old commit fails
 with NOT_OWNER. A lost reply alone cannot tell the client which outcome occurred.
 
-## Intended system overview
-
-```mermaid
-flowchart TD
-    P1[Producer A] -->|TCP publish| N[TCP server and Reactor]
-    P2[Producer B] -->|TCP publish| N
-    C1[Consumer A] <-->|Fetch and commit| N
-    C2[Consumer B] <-->|Fetch and commit| N
-    C3[Consumer C] <-->|Fetch and commit| N
-    N --> D[Protocol decoder]
-    D --> Q[Bounded request queue]
-    Q --> W[Worker thread pool]
-    W --> B[Broker core]
-    B --> T[Topics and partitions]
-    B --> G[Consumer assignment and offset store]
-    T --> L[One append-only log per partition]
-    L <--> F[(Message files)]
-    G <--> M[(Offset and topic metadata files)]
-    W --> R[Bounded response queue]
-    R -->|Wake Reactor| N
-```
-
-The server, Reactor, workers, broker core and storage engine run in one process. All clients communicate only through TCP. There is no separate database or distributed broker cluster.
-
 ## Components and responsibilities
 
 | Module | Class / type | Responsibility |
@@ -541,32 +549,37 @@ The server, Reactor, workers, broker core and storage engine run in one process.
 | Networking | EventLoop | epoll readiness loop; own socket reads/writes, connection state and response notifications. |
 | Networking | Connection | Stable connection ID, socket and bounded receive/send buffers; preserve incomplete frames. |
 | Protocol | Message, Record | Message is key/payload; Record adds broker-assigned offset and timestamp. |
-| Protocol | Request, Response | Typed operation data and correlation ID; response status. |
+| Protocol | RequestHeader, PublishRequest, FetchResponse and related types | Carry operation data, correlation IDs and response status. |
 | Protocol | ProtocolCodec | Explicit encode/decode and validation; no business logic. |
 | Concurrency | BlockingQueue<T> | Bounded mutex/condition-variable queue with tryPush, waiting pop, and shutdown. |
 | Concurrency | ThreadPool | Worker lifecycle; take requests, invoke broker, submit responses. |
-| Broker core | Broker | Topic registry, validate operations, route requests, manage startup/shutdown. |
+| Server | BrokerServer | Own the broker, event loop and worker pool. Coordinate shutdown. |
+| Dispatch | dispatchOnce, dispatch | Submit tasks on the Reactor. Decode operations and encode replies on workers. |
+| Broker core | Broker | Restore topics, route operations and coordinate consumer progress. |
 | Broker core | Topic | Fixed set of partitions, partition lookup and metadata. |
 | Broker core | Partition | Own mutex, next offset, append/fetch operations and AppendLog. |
 | Consumption | ConsumerAssignments | Track connection-scoped ownership of (group, topic, partition); claim, release, validate group operations. |
 | Storage | AppendLog | Own one file, append and read records, rebuild the full index and repair incomplete tails. |
 | Storage | OffsetStore | Persist and retrieve next offset by (group, topic, partition); atomic or recoverable updates. |
-| Storage | TopicMetadata | Persist/restore topic names, partition counts and settings. Can begin as part of Broker; extract if helpful. |
+| Storage | Broker::metadata_ | Persist topic names and partition counts in an AppendLog. |
 | Client library | TcpClient | Connect, send complete frames, receive complete responses. |
 | Client library | Producer | Create publish/batch requests and partition selection. |
 | Client library | Consumer | Claim partitions, fetch records, track local progress, commit and release ownership. |
 
-Class names are proposed interfaces, not an instruction to create empty abstractions before needed. The storage module should be testable without sockets; protocol independent of broker; broker testable without threading/networking.
-
 ## Ownership and thread boundaries
 
-- Reactor owns live connection state and all socket I/O. It assembles complete frames and dispatches request envelopes containing an owned Request and stable connection ID. A worker never writes directly to a socket.
-- Workers execute broker operations. Use a synchronized topic registry and per-partition mutexes; do not hold a global registry lock during disk I/O. Keep topic/partition lifetime valid while requests are in flight.
-- Protect append, fetch and index state with the partition mutex. Serialize writes and expose new offsets only after a successful flush.
-- OffsetStore and ConsumerAssignments have their own synchronization. Define lock order and avoid holding assignment locks across unrelated storage operations. Fence ownership changes against in-flight commits so stale owners cannot commit after reassignment.
-- Response envelopes carry connection ID + request ID + response. Notify the Reactor through eventfd or an equivalent Linux wakeup mechanism. The Reactor ignores completions for closed connection IDs and handles partial sends.
-- Bound queues and per-connection buffers, and limit outstanding requests. Initially use one in-flight request per connection; clients use batching for throughput. If request queue is full, respond with a retryable error or pause reads. Workers must not hold partition locks while waiting on response capacity. Shutdown must wake blocked threads.
-- A shared pool does not guarantee arrival-order scheduling across connections. The partition's serialized append assigns authoritative log order.
+- **Reactor.** Only the Reactor accesses live sockets. It checks the common
+  header and submits a task owning the frame body and connection ID. One
+  request is in flight per connection. A full task queue yields OVERLOADED.
+- **Workers.** A worker decodes the operation body, obtains a shared topic
+  reference and releases the registry mutex before partition I/O. A single
+  partition mutex orders appends. There is no global arrival order.
+- **Consumer progress.** The broker serializes claims and commits using
+  `consumer_mutex_`. Disconnect cleanup only needs the assignment mutex.
+  See [replacement safety](#disconnect-and-replacement-phase-64).
+- **Replies.** A worker queues the connection ID, request ID and encoded
+  body. The queue signals eventfd. The Reactor frames the reply and handles
+  partial sends. A late completion for a removed ID cannot reach a new socket.
 
 ## Multiple consumers example
 

@@ -1,6 +1,6 @@
 # Protocol and storage contracts
 
-This is the intended v1 baseline. Finalize exact field encoding when implementing the protocol and storage phases; update this document and tests together rather than relying on native C++ struct layout.
+The v1 codecs use explicit lengths and big-endian integers. The [operation table](#operations) lists the operations accepted by the dispatcher.
 
 ## TCP wire framing
 
@@ -189,7 +189,7 @@ all claims for that connection. A replacement may receive CLAIM_CONFLICT
 until cleanup completes. If a commit reply was lost, use the next successful
 CLAIM response to determine which offset the broker saved.
 
-### General v1 contract and planned extensions
+### General v1 contract
 
 - A frame starts with a 32-bit unsigned length in network byte order (big-endian), counting bytes after the length field.
 - Body begins with protocol version (u8), operation code (u8), request ID (u32), followed by operation-specific data. Responses additionally contain a status code (u16).
@@ -200,19 +200,19 @@ CLAIM response to determine which offset the broker saved.
 
 ## Operations
 
-| Operation | Request data | Success response |
-| --- | --- | --- |
-| CREATE_TOPIC | topic, partition count, settings | metadata |
-| GET_METADATA | topic | partition count and settings |
-| PUBLISH | topic, partition, array of key/payload messages | first and last assigned offset |
-| CLAIM | group, topic, partition | next committed offset |
-| FETCH | group, topic, partition, start offset, max records, max bytes | array of Records, next fetch offset |
-| COMMIT_OFFSET | group, topic, partition, next offset | persisted next offset |
-| RELEASE | group, topic, partition | released |
-| GET_OFFSET | group, topic, partition | next committed offset |
-| DELETE_TOPIC | topic | success (later phase) |
+| Code | Operation | Request data | Success response after status |
+| --- | --- | --- | --- |
+| 1 | CREATE_TOPIC | topic, partition count | partition count |
+| 2 | GET_METADATA | topic | partition count |
+| 3 | PUBLISH | topic, partition, array of key/payload messages | first and last assigned offset |
+| 4 | FETCH | group, topic, partition, start offset, max records, max bytes | array of records, next fetch offset |
+| 5 | CLAIM | group, topic, partition | next committed offset |
+| 6 | COMMIT_OFFSET | group, topic, partition, next offset | persisted next offset |
+| 7 | RELEASE | group, topic, partition | empty |
 
-Use explicit errors for invalid frames, unknown topic/partition, invalid offsets, ownership conflicts, overload, I/O failure and unsupported operation. Document numeric opcode/status mappings in the implementation phase.
+CLAIM returns committed progress. There is no separate offset query or topic
+deletion operation. Invalid frames and unsupported headers close the connection.
+Malformed bodies with a valid header can receive INVALID_REQUEST.
 
 ## In-memory values (Phase 2.1)
 

@@ -1,7 +1,7 @@
 # Incremental implementation roadmap
 
 Phase 1 setup verified on macOS using Docker Desktop and Debian Linux with GCC 12.2.
-The [README commands](../README.md#build-and-test-on-macos) built the C++20
+The [README commands](../README.md#quick-start) built the C++20
 executable and passed the startup smoke test (1/1).
 
 Phase 2 storage prototype verified. Increment 2.1 added in-memory Message and Record types.
@@ -35,7 +35,7 @@ with explicit partition selection. Increment 4.5c added a Consumer with
 bounded fetches and local offset tracking. Increment 4.6 added producer
 metadata discovery and stable key routing. All eighteen tests passed on
 macOS and in Linux Docker (Debug and Release), including keyed publishing
-across a broker restart. The server still handles one client at a time.
+across a broker restart. The Phase 4 blocking server handled one client at a time.
 
 Phase 5 Reactor and concurrency verified. Increment 5.1 added a standalone bounded FIFO queue
 with blocking and try operations, shutdown and draining. Increment 5.2 added
@@ -151,13 +151,13 @@ offsets and replayed only uncommitted records. All 26 macOS tests and 33
 Linux Docker tests (Debug and Release) passed. Each Linux build also passed
 five additional runs of concurrent_consumers.
 
-Phase 7.1 measured a [single-message baseline](../README.md#phase-7-single-message-baseline)
+Phase 7.1 measured a [single-message baseline](benchmarks.md#phase-7-single-message-baseline)
 over Linux loopback TCP with one outstanding request and fsync before
 publish ACK. The Release benchmark verified offsets and payloads and refused
 to reuse its data directory. All 27 macOS tests and 34 Linux Docker tests
 in each of Debug and Release passed, including benchmark statistics.
 
-Phase 7.2 added an opt-in [TCP_NODELAY comparison](../README.md#compare-tcp_nodelay-on-and-off).
+Phase 7.2 added an opt-in [TCP_NODELAY comparison](benchmarks.md#compare-tcp_nodelay-on-and-off).
 Enabling it at both ends reduced median round-trip times in two short
 Release runs with the same payload and fsync policy. Normal socket defaults
 are unchanged. All 27 macOS tests and 34 Linux Docker tests in each of
@@ -167,17 +167,17 @@ Phase 7.3 added single-partition publish batches of 1–256 messages within
 the existing frame limit. The Linux storage test counted one fsync for a
 three-record batch and verified recovery after a partial second record.
 All 27 macOS tests and 34 Linux Docker tests in each of Debug and Release
-passed. Three [Release comparisons](../README.md#compare-publish-batch-sizes)
+passed. Three [Release comparisons](benchmarks.md#compare-publish-batch-sizes)
 measured 1, 16 and 64 messages per request with TCP_NODELAY enabled.
 
 Phase 7.4 added bounded fetches of up to 256 records per response. Tests
 cover exact byte limits, partial batches, replay, restart and end offsets.
 All 27 macOS tests and 34 Linux Docker tests in each of Debug and Release
-passed. Three [Release comparisons](../README.md#compare-fetch-batch-sizes)
+passed. Three [Release comparisons](benchmarks.md#compare-fetch-batch-sizes)
 measured reads of the same preloaded backlog at 1, 16 and 64 records per
 request.
 
-Phase 8.1 verified a [concurrent end-to-end workload](../README.md#end-to-end-benchmark)
+Phase 8.1 verified a [concurrent end-to-end workload](benchmarks.md#end-to-end-benchmark)
 with three producers and three consumers validating and committing batches.
 Three Release runs measured throughput, publish-to-fetch and publish-to-commit
 latency, and the remaining backlog at the final publish ACK. The integration
@@ -185,14 +185,22 @@ test verified saved progress after clean shutdown. All 27 macOS tests and
 35 Linux Docker tests in each of Debug and Release passed, plus five extra
 end_to_end runs per Linux build.
 
-Phase 8.2 verified [broker process crash recovery](../README.md#test-recovery-after-a-broker-process-crash)
+Phase 8.2 verified [broker process crash recovery](testing.md#test-recovery-after-a-broker-process-crash)
 after a publish ACK and an offset commit ACK. Two SIGKILL restarts preserved
 the acknowledged records and committed offsets, replayed uncommitted work
 and allowed appends to resume. Power loss remains untested. All 27 macOS
 tests and 36 Linux Docker tests in each of Debug and Release passed, plus
 five extra broker_crash_recovery runs per Linux build.
 
-Next, consolidate the architecture, benchmark findings and interview materials.
+Phase 8.3 completed the agreed interview scope. The [interview guide](interview.md)
+connects the architecture, message flow, measurements and recovery evidence
+to a whiteboard walkthrough and resume bullets. The Release demo passed
+concurrent_consumers and broker_crash_recovery and completed the 393,216-record
+workload. The [reported medians](benchmarks.md) use the
+original three runs for each workload.
+
+The remaining limitations include unverified power-loss behavior and
+unknown sustained throughput at bounded consumer lag.
 Segmentation, sparse indexing, retention, cross-request group commit and topic
 deletion are deferred.
 
@@ -208,10 +216,6 @@ Follow the dependencies below. Each phase is split into small, testable incremen
 | 6. Reliable consumption and groups | Persistent OffsetStore; explicit assignment claim/release; commit-after-processing; reconnect/replay | At least 3 consumers process 3 partitions concurrently in one group; conflicting claim rejected; another group independently reads same records; replacement resumes correctly; uncommitted records replay. |
 | 7. Performance engineering | Baseline benchmarks, bounded publish and fetch batches, one flush per publish batch | Compare batch sizes against single messages under the same durability policy. Verify offsets, byte limits, recovery and overload behavior. |
 | 8. Testing and documentation | End-to-end and crash tests, performance analysis, README, diagrams and interview preparation | Reproducible measurements and limitations, verified restart and replay, resume bullets supported by results. |
-
-## Phase 1 first task
-
-Inspect repository. Set up minimal Docker/Linux toolchain and CMake with a simple executable/test. Explain the commands and how to run them. Do not implement networking, storage and concurrency together. Record the verified result and suggest a commit message.
 
 ## Testing checklist
 
