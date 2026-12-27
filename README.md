@@ -32,7 +32,7 @@ cmake --build /tmp/build --parallel 4
 /tmp/build/end_to_end_benchmark "$(mktemp -d)/demo"
 ```
 
-The demo starts its own broker, publishes and consumes **393,216 messages**, verifies each payload, and exits. Look for `messages=393216`, throughput and latency in the output.
+The demo starts its own broker and verifies **393,216 messages**. The report shows throughput, batch latency and how long consumers took to catch up.
 
 To run the tests in the same shell, use `ctest --test-dir /tmp/build --output-on-failure`.
 

@@ -1,6 +1,5 @@
-#include "EndToEnd.hpp"
+#include "EndToEndReport.hpp"
 
-#include <iomanip>
 #include <iostream>
 
 int main(int argc, char **argv)
@@ -11,22 +10,17 @@ int main(int argc, char **argv)
         if (argc != 2)
             throw std::invalid_argument("Usage: end_to_end_benchmark NEW_DATA_DIRECTORY");
         constexpr std::size_t batches = 2048;
+        constexpr auto messages = batches * batch_size * partitions;
+        std::cout << "\nEnd-to-end broker benchmark\n"
+                  << "  " << partitions << " producers  |  " << partitions << " consumers  |  "
+                  << partitions << " partitions\n"
+                  << "  " << batch_size << " messages per batch  |  " << payload_bytes << " bytes per message\n"
+                  << "  TCP_NODELAY on  |  fsync before each publish acknowledgement\n"
+                  << "\nRunning " << messageCount(messages) << " messages through the broker...\n"
+                  << "Consumers verify each batch and commit their next offset.\n" << std::flush;
+
         const auto result = runEndToEnd(argv[1], batches);
-        std::cout << std::fixed << std::setprecision(3)
-                  << "producers=" << partitions << " consumers=" << partitions << " partitions=" << partitions
-                  << " batch=" << batch_size << " payload_bytes=" << payload_bytes
-                  << " tcp_nodelay=on ack=fsync commit=per_batch\n"
-                  << "messages=" << batches * batch_size * partitions << " seconds=" << result.seconds
-                  << " msg/s=" << result.commit.messages_per_second
-                  << " payload_MB/s=" << result.commit.payload_mb_per_second << '\n';
-        auto print = [](const char *label, const Stats &stats) {
-            std::cout << label << " p50_ms=" << stats.p50_ms << " p95_ms=" << stats.p95_ms
-                      << " p99_ms=" << stats.p99_ms << '\n';
-        };
-        print("publish_to_fetch", result.delivery);
-        print("publish_to_commit_ack", result.commit);
-        std::cout << "records_awaiting_commit_ack_at_last_publish_ack=" << result.uncommitted_at_last_publish_ack
-                  << " drain_ms=" << result.drain_ms << '\n';
+        std::cout << formatResults(result, messages);
     }
     catch (const std::exception &error)
     {
