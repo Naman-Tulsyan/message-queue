@@ -2,6 +2,7 @@
 #include "network/TcpServer.hpp"
 
 #include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <sys/socket.h>
 #include <system_error>
 
@@ -26,6 +27,18 @@ int main()
 
         {
             auto peer = server.accept();
+            auto noDelay = [&] {
+                int value = 0;
+                socklen_t length = sizeof(value);
+                const auto status = ::getsockopt(peer.nativeHandle(), IPPROTO_TCP, TCP_NODELAY, &value, &length);
+                assert(status == 0);
+                return value;
+            };
+            const auto initial = noDelay();
+            assert(initial == 0);
+            peer.enableNoDelay();
+            const auto enabled = noDelay();
+            assert(enabled != 0); // A platform may return a flag bit instead of 1.
             expectError<std::invalid_argument>([&] { peer.receive({}); });
             for (const char byte : payload)
             {

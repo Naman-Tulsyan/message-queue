@@ -20,6 +20,7 @@ namespace mq
         // A zero return means the peer finished sending.
         std::size_t receive(std::span<char> buffer); // span is pointer + size, so we can use it to receive into a stack buffer.
         void sendAll(std::string_view bytes);
+        void enableNoDelay();
 
         // nullopt means would block. A received count of zero means EOF.
         std::optional<std::size_t> tryReceive(std::span<char> buffer);

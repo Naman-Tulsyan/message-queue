@@ -5,10 +5,10 @@
 namespace mq
 {
     BrokerServer::BrokerServer(const std::filesystem::path &data_dir, std::uint16_t port,
-                               std::size_t worker_count, std::size_t queue_capacity)
+                               std::size_t worker_count, std::size_t queue_capacity, bool tcp_no_delay)
         : broker_(data_dir, limits_.max_record_bytes),
           loop_(port, limits_.max_body_bytes, queue_capacity,
-                [this](std::uint64_t id) { broker_.releaseAll(id); }),
+                [this](std::uint64_t id) { broker_.releaseAll(id); }, tcp_no_delay),
           pool_(worker_count, queue_capacity)
     {
     }

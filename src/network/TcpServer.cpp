@@ -4,6 +4,7 @@
 #include <fcntl.h>
 #include <utility>
 #include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <stdexcept>
 #include <sys/socket.h>
 #include <system_error>
@@ -115,6 +116,13 @@ namespace mq
     TcpConnection::~TcpConnection()
     {
         close();
+    }
+
+    void TcpConnection::enableNoDelay()
+    {
+        const int enabled = 1;
+        if (::setsockopt(fd_, IPPROTO_TCP, TCP_NODELAY, &enabled, sizeof(enabled)) == -1)
+            throw std::system_error(errno, std::generic_category(), "setsockopt TCP_NODELAY");
     }
 
     void TcpConnection::close() noexcept

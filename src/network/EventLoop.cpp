@@ -43,9 +43,9 @@ namespace mq
     }
 
     EventLoop::EventLoop(std::uint16_t port, std::uint32_t max_body_bytes, std::size_t response_capacity,
-                         DisconnectHandler on_disconnect)
+                         DisconnectHandler on_disconnect, bool tcp_no_delay)
         : listener_(port, SocketMode::NonBlocking), responses_(response_capacity, max_body_bytes),
-          max_body_bytes_(max_body_bytes), on_disconnect_(std::move(on_disconnect))
+          max_body_bytes_(max_body_bytes), on_disconnect_(std::move(on_disconnect)), tcp_no_delay_(tcp_no_delay)
     {
         poller_.add(listener_.nativeHandle(), listener_id, EPOLLIN); // TCP server socket
         poller_.add(responses_.nativeHandle(), response_id, EPOLLIN); // Response queue notification
@@ -60,6 +60,8 @@ namespace mq
         if (next_id_ == listener_id)
             throw std::overflow_error("Connection IDs exhausted");
 
+        if (tcp_no_delay_)
+            socket->enableNoDelay();
         const auto id = next_id_++;
         poller_.add(socket->nativeHandle(), id, read_events);
         connections_.try_emplace(id, id, std::move(*socket), max_body_bytes_);

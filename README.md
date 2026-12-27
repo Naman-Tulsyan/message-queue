@@ -651,12 +651,46 @@ These are client round trips under a single outstanding request. This run
 doesn't measure maximum throughput, concurrent producer-to-consumer latency,
 or power-loss durability. With 200 samples, p99 is the third slowest request.
 
-Fetch and publish show similar latency even though fetch skips the publish
-flush. Both [the client](src/network/FrameIO.cpp) and
-[the Reactor](src/network/Connection.cpp) send the frame header and body
-separately. A useful next experiment is to vary TCP small-write handling
-while keeping this workload and flush policy fixed. The timing alone
-doesn't identify the cause.
+### Compare TCP_NODELAY on and off
+
+Run both modes in one container from the repository root. Each pass uses a
+new directory. The first pass takes about 36 seconds on the machine above.
+
+```sh
+docker run --rm --network none -v "$PWD:/workspace:ro" message-queue-dev sh -ec '
+  cmake -S . -B /tmp/build -DCMAKE_BUILD_TYPE=Release
+  cmake --build /tmp/build --target single_message_benchmark --parallel 6
+  /tmp/build/single_message_benchmark /tmp/baseline
+  /tmp/build/single_message_benchmark /tmp/nodelay --tcp-nodelay
+'
+```
+
+The flag sets `TCP_NODELAY` on the producer, consumer and accepted broker
+sockets. The default benchmark and regular broker keep their original socket
+settings. The benchmark prints `tcp_nodelay=off` or `tcp_nodelay=on` before
+each pair of measurements. Both passes keep the same workload and publish
+flush policy described above.
+
+| TCP_NODELAY | Operation | Seconds | Messages/s | Payload MB/s | p50 ms | p95 ms | p99 ms |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Off | Publish | 17.2365 | 11.60 | 0.002970 | 85.877 | 89.494 | 96.842 |
+| Off | Fetch | 17.1831 | 11.64 | 0.002980 | 85.825 | 90.942 | 92.016 |
+| On | Publish | 0.0956 | 2,092.10 | 0.535578 | 0.446 | 0.740 | 0.867 |
+| On | Fetch | 0.0102 | 19,556.56 | 5.006478 | 0.052 | 0.057 | 0.067 |
+| On, repeat | Publish | 0.0856 | 2,336.42 | 0.598123 | 0.418 | 0.651 | 0.804 |
+| On, repeat | Fetch | 0.0102 | 19,648.86 | 5.030108 | 0.051 | 0.056 | 0.065 |
+
+Both [the client](src/network/FrameIO.cpp) and
+[the Reactor](src/network/Connection.cpp) send a frame's header and body
+in separate writes. Nagle's algorithm can hold a small second write while
+the first awaits a TCP acknowledgement. If the receiving stack delays that
+acknowledgement, the application can wait for the rest of the frame.
+`TCP_NODELAY` disables Nagle's algorithm and can increase packet count.
+
+The comparison shows that socket buffering strongly affected this workload.
+It doesn't isolate the contribution of each direction or measure TCP ACK
+timing directly. The enabled fetch pass lasted only about 10 ms. Use longer
+runs for sustained throughput estimates.
 
 ## Start here
 

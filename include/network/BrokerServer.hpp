@@ -12,7 +12,7 @@ namespace mq
     {
     public:
         BrokerServer(const std::filesystem::path &data_dir, std::uint16_t port,
-                     std::size_t worker_count, std::size_t queue_capacity);
+                     std::size_t worker_count, std::size_t queue_capacity, bool tcp_no_delay = false);
         ~BrokerServer();
 
         std::uint16_t port() const noexcept { return loop_.port(); }

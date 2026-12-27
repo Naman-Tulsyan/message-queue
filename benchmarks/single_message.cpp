@@ -38,9 +38,11 @@ namespace
                   << " p99_ms=" << stats.p99_ms << std::endl;
     }
 
-    void run(std::uint16_t port)
+    void run(std::uint16_t port, bool tcp_no_delay)
     {
         mq::TcpClient writer(port);
+        if (tcp_no_delay)
+            writer.enableNoDelay();
         const auto request = mq::encodeRequest({mq::Operation::CreateTopic, 1, "baseline", 1});
         const auto created = mq::decodeResponse(writer.request(request));
         if (created.status != mq::Status::Ok)
@@ -49,6 +51,7 @@ namespace
         mq::Producer producer(writer);
         const mq::Message message{"", std::string(payload_bytes, 'x')};
         std::cout << std::fixed << std::setprecision(6)
+                  << "tcp_nodelay=" << (tcp_no_delay ? "on" : "off") << " "
                   << "producers=1 consumers=1 partitions=1 batch=1 ack=fsync payload_bytes="
                   << payload_bytes << " warmup=" << warmup << " samples=" << samples << std::endl;
         measure("publish", [&](std::size_t offset) {
@@ -58,6 +61,8 @@ namespace
         });
 
         mq::TcpClient reader(port);
+        if (tcp_no_delay)
+            reader.enableNoDelay();
         mq::Consumer consumer(reader, "bench", "baseline", 0);
         const auto claim = consumer.claim();
         if (claim.status != mq::Status::Ok || claim.next_offset != 0)
@@ -78,14 +83,15 @@ int main(int argc, char **argv)
 {
     try
     {
-        if (argc != 2 || !std::filesystem::create_directory(argv[1]))
-            throw std::invalid_argument("Usage: single_message_benchmark NEW_DATA_DIRECTORY");
+        const bool tcp_no_delay = argc == 3 && std::string_view(argv[2]) == "--tcp-nodelay";
+        if ((argc != 2 && !tcp_no_delay) || !std::filesystem::create_directory(argv[1]))
+            throw std::invalid_argument("Usage: single_message_benchmark NEW_DATA_DIRECTORY [--tcp-nodelay]");
 
-        mq::BrokerServer server(argv[1], 0, 4, 64);
+        mq::BrokerServer server(argv[1], 0, 4, 64, tcp_no_delay);
         const auto port = server.port();
         bool drained = false;
         std::jthread reactor([&](std::stop_token stop) { drained = server.run(stop); });
-        run(port);
+        run(port, tcp_no_delay);
         reactor.request_stop();
         reactor.join();
         if (!drained)
