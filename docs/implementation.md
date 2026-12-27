@@ -175,9 +175,18 @@ cover exact byte limits, partial batches, replay, restart and end offsets.
 All 27 macOS tests and 34 Linux Docker tests in each of Debug and Release
 passed. Three [Release comparisons](../README.md#compare-fetch-batch-sizes)
 measured reads of the same preloaded backlog at 1, 16 and 64 records per
-request. Concurrent end-to-end throughput remains unmeasured.
+request.
 
-Next, verify the end-to-end workload and crash recovery in Phase 8.
+Phase 8.1 verified a [concurrent end-to-end workload](../README.md#end-to-end-benchmark)
+with three producers and three consumers validating and committing batches.
+Three Release runs measured throughput, publish-to-fetch and publish-to-commit
+latency, and the remaining backlog at the final publish ACK. The integration
+test verified saved progress after clean shutdown. All 27 macOS tests and
+35 Linux Docker tests in each of Debug and Release passed, plus five extra
+end_to_end runs per Linux build.
+
+Next, test abrupt broker process termination after acknowledged writes and
+verify restart and replay (8.2).
 Segmentation, sparse
 indexing, retention, cross-request group commit and topic deletion are deferred.
 

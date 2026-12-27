@@ -797,6 +797,66 @@ The 64-record passes lasted 0.202–0.215 seconds. These rates describe
 short, potentially cached backlog reads. They exclude concurrent publishing,
 application processing and commit latency.
 
+## End-to-end benchmark
+
+Run from the repository root with Docker Desktop running.
+
+```sh
+docker run --rm --network none -v "$PWD:/workspace:ro" message-queue-dev sh -ec '
+  cmake -S . -B /tmp/build -DCMAKE_BUILD_TYPE=Release
+  cmake --build /tmp/build --target end_to_end_benchmark --parallel 6
+  for round in 1 2 3; do
+    /tmp/build/end_to_end_benchmark /tmp/e2e-$round
+  done
+'
+```
+
+The [workload](benchmarks/EndToEnd.cpp) runs three producers and three
+consumers in one group alongside the Linux broker in one process. Each pair
+uses separate loopback TCP connections and one dedicated partition. The
+broker has four workers and queue capacity 64. TCP_NODELAY is enabled.
+
+Each producer sends 2,048 batches of 64 records with 256-byte payloads.
+The broker flushes each publish before acknowledging it. Each consumer
+fetches up to 64 records, verifies each partition-specific payload and
+offset, then waits for the flushed offset commit before fetching again.
+Empty polls sleep for 100 microseconds. The test checks every publish
+range and commit reply. A [short test](tests/end_to_end_test.cpp) also
+reopens the data directory after shutdown and checks all three saved offsets.
+
+### Three Release runs
+
+Docker Desktop on an ARM64 MacBook Air, Linux 6.10.14-linuxkit aarch64,
+8 visible CPUs, Debian GCC 12.2.0 and container overlay storage. Each run
+uses a fresh directory. The timer starts after topic creation and claims,
+before launching the client tasks. It stops at the later of the last
+publish and commit replies. It includes all 393,216 records with no warm-up.
+
+| Run | Seconds | Records/s | Payload MB/s | Records awaiting commit ACK at last publish ACK | Drain ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 4.352 | 90,360 | 23.132 | 204,160 | 1,194 |
+| 2 | 4.489 | 87,602 | 22.426 | 204,672 | 1,283 |
+| 3 | 4.656 | 84,462 | 21.622 | 203,328 | 1,276 |
+
+Latency starts immediately before calling `publishBatch()`. Fetch latency
+ends when the consumer receives the decoded batch. Commit latency includes
+payload validation and the commit round trip. Both include time waiting
+behind earlier batches. Each cell is the median of three per-run percentiles
+with 6,144 batch samples per run.
+
+| Client-observed interval | p50 ms | p95 ms | p99 ms |
+| --- | ---: | ---: | ---: |
+| Publish to fetch | 1,340.257 | 1,559.389 | 1,585.421 |
+| Publish to commit ACK | 1,341.645 | 1,560.642 | 1,586.696 |
+
+**The consumers fell behind during this burst.** About 52% of records still
+awaited commit replies at the last publish reply. Drain time measures how
+long those remaining replies took. The count includes commits in flight.
+All three runs finished with every offset acknowledged. The shared commit
+lock and offset log serialize commit flushes across partitions, which is
+one possible contributor to the backlog. This workload does not isolate
+its cost or establish a sustained rate at low latency.
+
 ## Start here
 
 - [Requirements](docs/requirements.md)
