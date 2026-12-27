@@ -610,6 +610,54 @@ docker run --rm --network none -v "$PWD:/workspace:ro" message-queue-dev sh -ec 
 '
 ```
 
+## Phase 7 single-message baseline
+
+Run the [benchmark](benchmarks/single_message.cpp) from the repository root
+after building the development image. The benchmark creates a fresh data
+directory and refuses to reuse an existing path. Docker removes the data
+when the container exits.
+
+```sh
+docker run --rm --network none -v "$PWD:/workspace:ro" message-queue-dev sh -ec '
+  cmake -S . -B /tmp/build -DCMAKE_BUILD_TYPE=Release
+  cmake --build /tmp/build --target single_message_benchmark --parallel 6
+  /tmp/build/single_message_benchmark /tmp/bench-data
+'
+```
+
+The benchmark starts the Linux broker with four workers and queue capacity
+64. Clients and broker share a process and communicate over loopback TCP.
+A single producer publishes to one partition. After publishing finishes, one
+consumer reads the backlog without committing. Each client waits for a reply
+before sending the next request. Each publish calls `fsync()` before ACK.
+
+Each pass uses 10 warm-up requests followed by 200 measured requests, with
+one 256-byte payload and an empty key per request. Timings use a monotonic
+clock around the client call and result checks. They exclude connection
+setup, topic creation, claiming and the final end-of-log check. Percentiles
+use nearest rank. MB/s counts payload bytes only, with 1 MB = 1,000,000 bytes.
+
+### One Release run
+
+Docker Desktop on an ARM64 MacBook Air, Linux 6.10.14-linuxkit aarch64,
+8 visible CPUs, Debian GCC 12.2.0, container overlay storage under `/tmp`.
+
+| Operation | Seconds | Messages/s | Payload MB/s | p50 ms | p95 ms | p99 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Publish to ACK | 17.436 | 11.47 | 0.002937 | 86.29 | 89.95 | 92.57 |
+| Fetch | 17.239 | 11.60 | 0.002970 | 86.56 | 90.39 | 91.58 |
+
+These are client round trips under a single outstanding request. This run
+doesn't measure maximum throughput, concurrent producer-to-consumer latency,
+or power-loss durability. With 200 samples, p99 is the third slowest request.
+
+Fetch and publish show similar latency even though fetch skips the publish
+flush. Both [the client](src/network/FrameIO.cpp) and
+[the Reactor](src/network/Connection.cpp) send the frame header and body
+separately. A useful next experiment is to vary TCP small-write handling
+while keeping this workload and flush policy fixed. The timing alone
+doesn't identify the cause.
+
 ## Start here
 
 - [Requirements](docs/requirements.md)

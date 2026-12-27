@@ -271,3 +271,16 @@ foreach(test_target IN ITEMS record_test record_codec_test append_log_test offse
                              blocking_queue_test thread_pool_test nonblocking_socket_test connection_test consumer_assignments_test broker_offsets_test)
     target_compile_options(${test_target} PRIVATE -UNDEBUG)
 endforeach()
+
+add_executable(benchmark_stats_test tests/benchmark_stats_test.cpp)
+target_include_directories(benchmark_stats_test PRIVATE benchmarks)
+target_compile_features(benchmark_stats_test PRIVATE cxx_std_20)
+target_compile_options(benchmark_stats_test PRIVATE -UNDEBUG)
+set_target_properties(benchmark_stats_test PROPERTIES CXX_EXTENSIONS OFF)
+add_test(NAME benchmark_stats COMMAND benchmark_stats_test)
+
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    add_executable(single_message_benchmark benchmarks/single_message.cpp)
+    target_link_libraries(single_message_benchmark PRIVATE broker_server producer consumer)
+    set_target_properties(single_message_benchmark PROPERTIES CXX_EXTENSIONS OFF)
+endif()

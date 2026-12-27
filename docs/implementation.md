@@ -151,7 +151,14 @@ offsets and replayed only uncommitted records. All 26 macOS tests and 33
 Linux Docker tests (Debug and Release) passed. Each Linux build also passed
 five additional runs of concurrent_consumers.
 
-Next, measure a baseline before adding batching in Phase 7. Segmentation, sparse
+Phase 7.1 measured a [single-message baseline](../README.md#phase-7-single-message-baseline)
+over Linux loopback TCP with one outstanding request and fsync before
+publish ACK. The Release benchmark verified offsets and payloads and refused
+to reuse its data directory. All 27 macOS tests and 34 Linux Docker tests
+in each of Debug and Release passed, including benchmark statistics.
+
+Next, investigate the similar publish and fetch round-trip times under the
+same workload before comparing bounded batches. Segmentation, sparse
 indexing, retention, cross-request group commit and topic deletion are deferred.
 
 Follow the dependencies below. Each phase is split into small, testable increments; do not implement a whole phase in one response unless the owner explicitly requests it. Start with a working storage engine, then broker core, then network. Every increment must compile/test before progressing.
